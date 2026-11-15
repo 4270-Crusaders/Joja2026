@@ -113,7 +113,8 @@ public final class RoboConstants {
     public static double AUTO_COLLECT_DWELL_S  = 0.75; // "Garden": keep intaking this long after arriving
     public static double AUTO_FLOWER_EARLY_S   = 0.3;  // "Flower": match loader down + intake this long BEFORE arriving
     public static double AUTO_FLOWER_WAIT_S    = 3.0;  // "Flower" / "Matchloader-down": stay there this long, intaking (2026-11-13: 4 -> 3)
-    public static double AUTO_LOADER_MOVE_S    = 0.3;  // "Matchloader-down": wait for the servo to get down before driving
+    public static double AUTO_LOADER_MOVE_S    = 0.6;  // "Matchloader-down": wait for the servo to get ALL the way down before driving (2026-11-14: 0.3 -> 0.6)
+    public static double AUTO_LOADER_UP_SLOW_S = 1.5;  // Punahou: match loader goes UP slowly over this long while driving
     // MASTER SWITCH (2026-11-05): false = NO feed gate. Indexer + intake feed at full speed the whole time the stopper
     // is open, no waiting for spin-up, no slowing during dips (like before the gate existed). Fastest balls/sec.
     // true = everything below (spin-up wait + proportional feed). Live-tunable in Panels.
@@ -164,10 +165,10 @@ public final class RoboConstants {
     public static double FLYWHEEL_ACCEL_FILTER_S = 0.03;
 
     // ===== Match Loader =====
-    // Expansion Hub servo port 0, goBILDA positional servo
+    // Expansion Hub servo port 0, goBILDA positional servo7i
     public static final String MATCH_LOADER_SERVO_NAME = "matchLoader";
-    public static double MATCH_LOADER_DOWN_POS = 0.300; // deployed down (JoJa Match Loader Test, 2026-11-09)
-    public static double MATCH_LOADER_UP_POS   = 0.65; // closed / up (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_DOWN_POS = 0.264; // deployed down (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_UP_POS   = 0.594; // closed / up (JoJa Match Loader Test, 2026-11-09)
     public static double MATCH_LOADER_MIDDLE_POS = 0.524; // pollen-only gap, no nectar (JoJa Match Loader Test, 2026-11-09)
     // Trim added to ALL three positions (fixes a servo horn screwed on at the wrong angle).
     // Adjust live in JoJa Tele with the D-pad, then copy the value shown on the Driver Hub here.

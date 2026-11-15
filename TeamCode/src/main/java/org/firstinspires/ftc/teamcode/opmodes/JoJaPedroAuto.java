@@ -108,6 +108,10 @@ public abstract class JoJaPedroAuto extends OpMode {
     private final ElapsedTime stepTimer = new ElapsedTime();
     private Pose pathEnd; // where the next follow() starts
     private boolean loaderUpOnNextPath = false; // set by Flower / Garden: the next path raises the match loader
+    private boolean loaderUpSlowOnNextPath = false;
+
+    /** The next path() raises the match loader SLOWLY (AUTO_LOADER_UP_SLOW_S) while it drives (any action). */
+    protected void raiseLoaderSlowlyDuringNextPath() { loaderUpSlowOnNextPath = true; }
     private LoopTimer loopTimer; // 5-10 ms loop, telemetry every 50 ms
 
     @Override
@@ -222,9 +226,13 @@ public abstract class JoJaPedroAuto extends OpMode {
                   //               stay AUTO_COLLECT_DWELL_S, then the next path raises the match loader UP as it
                   //               drives away (intake stays on, stopper closed, until the next shoot)
         INTAKE,   // drive with intake + indexer on (stopper closed), no stop, no match loader
+        INTAKE_AFTER, // drive (no match loader), THEN intake + indexer for AUTO_FLOWER_WAIT_S (3 s) there, then off
+        INTAKE_STAY, // "Intake Garden": intake + indexer on WHILE driving in (no match loader), then stay there
+                     //               AUTO_FLOWER_WAIT_S (3 s) still intaking, then off
         LOADER_DOWN, // "Matchloader-down": match loader DOWN BEFORE the path (waits AUTO_LOADER_MOVE_S for the
                      //               servo), drive, then stay there AUTO_FLOWER_WAIT_S (4 s) with intake + indexer on
         LOADER_UP,   // "Matchloader-up": drive, then match loader UP after the path
+        LOADER_UP_SLOW, // match loader goes UP slowly (AUTO_LOADER_UP_SLOW_S) WHILE driving the path
         PARK,     // "Park": everything off, stay there
         NOTHING   // no name: just drive
     }
@@ -253,10 +261,19 @@ public abstract class JoJaPedroAuto extends OpMode {
             case INTAKE:
                 follow(name, new Runnable() { public void run() { collectOn(); } }, null, heading, points);
                 break;
+            case INTAKE_AFTER:
+                follow(name, null, null, heading, points);
+                intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
+                break;
+            case INTAKE_STAY:
+                follow(name, new Runnable() { public void run() { collectOn(); } }, null, heading, points);
+                intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
+                break;
             case LOADER_DOWN:
                 // 1) match loader down (wait for the servo)  2) drive  3) intake + indexer for 3 s there, then off
                 loaderDownStep();
-                follow(name, null, null, heading, points);
+                // 2026-11-14: DOWN again as the path starts, so it's surely down the whole way in
+                follow(name, new Runnable() { public void run() { matchLoader.down(); } }, null, heading, points);
                 intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
                 break;
             case LOADER_UP:
@@ -265,6 +282,10 @@ public abstract class JoJaPedroAuto extends OpMode {
                     public void start() { matchLoader.up(); }
                     public boolean isDone() { return true; }
                 });
+                break;
+            case LOADER_UP_SLOW:
+                follow(name, new Runnable() { public void run() { matchLoader.upSlowly(RoboConstants.AUTO_LOADER_UP_SLOW_S); } },
+                        null, heading, points);
                 break;
             case PARK:
                 follow(name, new Runnable() { public void run() { allOff(); } }, null, heading, points);
@@ -296,11 +317,14 @@ public abstract class JoJaPedroAuto extends OpMode {
         final int number = countPaths() + 1;
         final boolean loaderUp = loaderUpOnNextPath; // the path before was a Flower / Garden
         loaderUpOnNextPath = false;
+        final boolean loaderUpSlow = loaderUpSlowOnNextPath; // see raiseLoaderSlowlyDuringNextPath()
+        loaderUpSlowOnNextPath = false;
         add("path " + number + (name != null && !name.isEmpty() ? " (" + name + ")" : ""), new Step() {
             boolean nearEndDone = false;
             public void start() {
                 nearEndDone = false;
                 if (loaderUp) matchLoader.up(); // raised while this path drives away from the Flower / Garden
+                if (loaderUpSlow) matchLoader.upSlowly(RoboConstants.AUTO_LOADER_UP_SLOW_S);
                 if (onStart != null) onStart.run();
                 follower.follow(path); // Pedro holds the end point after (holdEnd)
             }
