@@ -14,8 +14,13 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
 
 /**
  * Dumper-style indexer: holds 4 balls, takes in everything, shoots everything at once.
- * Plain open-loop power, no sensors. The OpMode sets the state every loop
- * (see Coordination in .pm/backlog.md); this class only maps state -> power.
+ * The OpMode sets the state every loop (see Coordination in .pm/backlog.md); this class maps state -> motor power.
+ *
+ * 2026-11-17: target RPM. With INDEXER_VELOCITY_ENABLED, INTAKING / FEEDING hold a target RPM using the
+ * encoder (read through RoboConstants.INDEXER_ENCODER_MOTOR_NAME, see there): feedforward kS + kV * target
+ * plus kP * error, scaled for the battery. So the indexer keeps its speed when balls load it down or the battery
+ * drops. REVERSING is always plain power. The encoder's sign is ignored (speed only), so it works whichever way
+ * the encoder counts.
  */
 public class Indexer extends SubsystemBase {
     public enum State {
@@ -28,10 +33,12 @@ public class Indexer extends SubsystemBase {
 
     Telemetry telemetry;
     private final DcMotorEx motor;
+    private final DcMotorEx encoder; // null = no encoder found: open loop only
     private final CachedPower out;
     private State state = State.OFF;
     private double appliedPower = 0.0;              // ramped power actually sent to the motor
-    private double feedScale = 1.0;                 // FEEDING: 1 = full feed power, 0 = INDEXER_FEED_SLOW_POWER
+    private double feedScale = 1.0;                 // FEEDING: 1 = full feed, 0 = the slow feed
+    private double rpm = 0.0, targetRpm = 0.0;
     private final ElapsedTime rampTimer = new ElapsedTime();
 
     public Indexer(final HardwareMap hMap, final String motorName, Telemetry telemetry) {
@@ -42,16 +49,30 @@ public class Indexer extends SubsystemBase {
         motor.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
         motor.setPower(0.0);
         out = new CachedPower(motor);
+        DcMotorEx enc = null;
+        try {
+            enc = hMap.get(DcMotorEx.class, RoboConstants.INDEXER_ENCODER_MOTOR_NAME);
+        } catch (Exception e) {
+            RobotLog.e("[Indexer] encoder motor '%s' not in the config: running open loop",
+                    RoboConstants.INDEXER_ENCODER_MOTOR_NAME);
+        }
+        encoder = enc;
         Battery.init(hMap); // shared battery reading (voltage compensation)
         RobotLog.i("[Indexer] Initialized.");
     }
 
     public void setState(State state) { this.state = state; }
 
-    /** Proportional feed (Flywheel.getFeedScale()): FEEDING power goes from FEED_SLOW (0) to FEED (1). */
+    /** Proportional feed (Flywheel.getFeedScale()): FEEDING goes from the slow feed (0) to the full feed (1). */
     public void setFeedScale(double scale) { feedScale = Math.max(0.0, Math.min(1.0, scale)); }
     public State getState() { return state; }
 
+    /** Roller speed in RPM (always positive: the encoder's sign is ignored). */
+    public double getRpm() { return rpm; }
+    public double getTargetRpm() { return targetRpm; }
+    public double getPower() { return appliedPower; }
+
+    /** Old fixed power for a state (used when INDEXER_VELOCITY_ENABLED is off, and for REVERSING). */
     private double powerFor(State s) {
         switch (s) {
             case INTAKING:     return RoboConstants.INDEXER_INTAKE_POWER;
@@ -64,11 +85,39 @@ public class Indexer extends SubsystemBase {
         }
     }
 
+    /** Target RPM for a state (0 = not speed controlled). */
+    private double rpmFor(State s) {
+        switch (s) {
+            case INTAKING:     return RoboConstants.INDEXER_INTAKE_RPM;
+            case FEEDING:      return RoboConstants.INDEXER_FEED_SLOW_RPM
+                    + (RoboConstants.INDEXER_FEED_RPM - RoboConstants.INDEXER_FEED_SLOW_RPM) * feedScale;
+            case FEEDING_SLOW: return RoboConstants.INDEXER_FEED_SLOW_RPM;
+            default:           return 0.0;
+        }
+    }
+
     @Override
     public void periodic() {
+        // Speed from the encoder (bulk-cached), roller RPM, sign ignored
+        if (encoder != null) {
+            double motorRpm = Math.abs(encoder.getVelocity()) / RoboConstants.INDEXER_TPR * 60.0;
+            rpm = motorRpm / RoboConstants.INDEXER_GEAR_RATIO;
+        }
+
         // Read constants every loop so Panels edits take effect live.
-        // Voltage compensation: same speed at any battery level (2026-11-09). 1.0 stays 1.0.
-        double target = Battery.comp(powerFor(state));
+        double target;
+        targetRpm = rpmFor(state);
+        if (RoboConstants.INDEXER_VELOCITY_ENABLED && encoder != null && targetRpm > 0.0) {
+            double ff = RoboConstants.INDEXER_kS + RoboConstants.INDEXER_kV * targetRpm;
+            double fb = RoboConstants.INDEXER_kP * (targetRpm - rpm);
+            double voltScale = RoboConstants.INDEXER_NOMINAL_VOLTAGE / Battery.volts();
+            target = Math.max(0.0, Math.min(1.0, (ff + fb) * voltScale)); // never reverse while feeding
+        } else {
+            // Voltage compensation: same speed at any battery level (2026-11-09). 1.0 stays 1.0.
+            target = Battery.comp(powerFor(state));
+            if (!RoboConstants.INDEXER_VELOCITY_ENABLED || encoder == null) targetRpm = 0.0;
+        }
+
         double dt = Math.min(rampTimer.seconds(), 0.1); // cap: a long gap between loops shouldn't skip the ramp
         rampTimer.reset();
 
@@ -87,7 +136,9 @@ public class Indexer extends SubsystemBase {
         if (!LoopTimer.telemetryNow()) return; // telemetry only every TELEMETRY_PERIOD_MS
         telemetry.addLine("====== Indexer ======");
         telemetry.addData("Indexer/State", state);
+        telemetry.addData("Indexer/RPM", "%.0f", rpm);
+        telemetry.addData("Indexer/Target RPM", "%.0f", targetRpm);
         telemetry.addData("Indexer/Power", "%.2f", appliedPower);
-        telemetry.addData("Indexer/Target power", "%.2f", target);
+        if (encoder == null) telemetry.addData("Indexer/Encoder", "NOT FOUND (open loop)");
     }
 }

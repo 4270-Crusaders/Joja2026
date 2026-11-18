@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems;
 import com.arcrobotics.ftclib.command.SubsystemBase;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -24,6 +25,7 @@ public class Stopper extends SubsystemBase {
     Telemetry telemetry;
     private final Servo stopper;
     private State state = State.CLOSED;
+    private final ElapsedTime openTimer = new ElapsedTime(); // since open() was called (for isFullyOpen)
 
     public Stopper(final HardwareMap hMap, final String servoName, Telemetry telemetry) {
         this.telemetry = telemetry;
@@ -35,11 +37,20 @@ public class Stopper extends SubsystemBase {
     }
 
     public void open() {
+        if (state != State.OPEN) openTimer.reset(); // starts opening now
         state = State.OPEN;
     }
 
     public void close() {
         state = State.CLOSED;
+    }
+
+    /**
+     * true once the stopper has had STOPPER_OPEN_TIME_S to swing all the way open (2026-11-17).
+     * The OpMode starts the indexer only then, so balls never hit a half-open stopper.
+     */
+    public boolean isFullyOpen() {
+        return state == State.OPEN && openTimer.seconds() >= RoboConstants.STOPPER_OPEN_TIME_S;
     }
 
     public State getState() {

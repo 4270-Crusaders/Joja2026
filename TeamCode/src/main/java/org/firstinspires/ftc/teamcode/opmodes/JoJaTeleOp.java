@@ -27,7 +27,12 @@ import org.firstinspires.ftc.teamcode.utils.Battery;
 import org.firstinspires.ftc.teamcode.utils.CurrentMonitor;
 import org.firstinspires.ftc.teamcode.utils.LoopTimer;
 
-@TeleOp(name="JoJa Tele", group="Competition")
+/**
+ * JoJa Tele-A: driver TeleOp. AUTO shoot: the flywheel holds target RPM; the stopper opens once both sides are at
+ * target RPM, the indexer + intake start once the stopper has FINISHED opening (STOPPER_OPEN_TIME_S), and the
+ * stopper closes when the balls are gone. (2026-11-17: the timed "Tele-T" mode was removed.)
+ */
+@TeleOp(name="JoJa Tele-A", group="Competition")
 public class JoJaTeleOp extends OpMode {
     private TelemetryManager panels;
     private Telemetry tele;
@@ -75,8 +80,7 @@ public class JoJaTeleOp extends OpMode {
         intake = new Intake(hardwareMap, RoboConstants.INTAKE_MOTOR_NAME, tele);
         indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele);
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele);
-        flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);
-        matchLoader = new MatchLoader(hardwareMap, RoboConstants.MATCH_LOADER_SERVO_NAME, tele);
+        flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);        matchLoader = new MatchLoader(hardwareMap, RoboConstants.MATCH_LOADER_SERVO_NAME, tele);
         autoShoot = new AutoShoot(flywheel, stopper, tele);
         follower = Constants.create(hardwareMap); // keep the robot still during init (Pinpoint IMU calibrates)
         // Pedro just set the drive motors to FLOAT (coast), so the robot slid in TeleOp. Set BRAKE THROUGH Pedro:
@@ -196,7 +200,9 @@ public class JoJaTeleOp extends OpMode {
         // flywheel dip (feed scale 1 = full, 0 = minimum) instead of full / slow. No stop-restart delays, and
         // they take less battery exactly when the flywheel needs it.
         Indexer.State shootFeed = flywheel.hasReachedSpeed() ? Indexer.State.FEEDING : Indexer.State.OFF;
-        boolean shootingNow = flywheelOn && stopper.isOpen();
+        // 2026-11-17: feed only once the stopper has FINISHED opening (STOPPER_OPEN_TIME_S after it was told to
+        // open), so the first ball never hits a half-open stopper. In order: stopper opens -> then indexer + intake.
+        boolean shootingNow = flywheelOn && stopper.isFullyOpen();
         double feedScale = flywheel.getFeedScale();
         indexer.setFeedScale(feedScale);
         intake.setShootScale(feedScale);
@@ -206,19 +212,25 @@ public class JoJaTeleOp extends OpMode {
                 ? 1.0 - (1.0 - RoboConstants.DRIVE_SHOOT_MIN_SCALE) * (1.0 - feedScale) : 1.0;
         drivetrain.setPowerScale(driveScale);
 
-        // ===== Intake / indexer: only the left trigger runs them (Reverse > Intake > idle) =====
+        // ===== Intake / indexer (Reverse > shooting > spin-up > intake > idle) =====
+        // 2026-11-17: while the flywheel is ON but the stopper is still CLOSED (spinning up / ramping to target),
+        // intake + indexer stay OFF, even with the left trigger: all the battery goes to the flywheel.
+        // They run only once it's SHOOTING (stopper open).
         if (reverseHeld) {
-            intake.setState(Intake.State.REVERSING);
+            intake.setState(Intake.State.REVERSING); // outtake (X) always works, e.g. to clear a jam
             indexer.setState(Indexer.State.REVERSING);
-        } else if (intakeHeld) {
-            // Left trigger: intake + indexer. Flywheel on + stopper open = shooting feed speed, otherwise intake speed.
-            intake.setState(shootingNow ? Intake.State.SHOOTING : Intake.State.INTAKING);
-            indexer.setState(shootingNow ? shootFeed : Indexer.State.INTAKING);
+        } else if (shootingNow) {
+            // Shooting (stopper open): indexer feeds, intake keeps balls coming (INTAKE_SHOOT_POWER)
+            intake.setState(Intake.State.SHOOTING);
+            indexer.setState(shootFeed);
         } else if (flywheelOn) {
-            // Flywheel on: indexer runs too (feed speed if stopper open, else holds balls at the stopper).
-            // Shooting (stopper open): intake runs at INTAKE_SHOOT_POWER to keep balls coming. Otherwise off.
-            intake.setState(stopper.isOpen() ? Intake.State.SHOOTING : Intake.State.OFF);
-            indexer.setState(stopper.isOpen() ? shootFeed : Indexer.State.INTAKING);
+            // Flywheel ramping up, stopper closed: nothing else runs
+            intake.setState(Intake.State.OFF);
+            indexer.setState(Indexer.State.OFF);
+        } else if (intakeHeld) {
+            // Left trigger, flywheel off: collect (stopper closed so balls stay in)
+            intake.setState(Intake.State.INTAKING);
+            indexer.setState(Indexer.State.INTAKING);
         } else {
             intake.setState(Intake.State.OFF);
             indexer.setState(Indexer.State.OFF);
@@ -237,7 +249,7 @@ public class JoJaTeleOp extends OpMode {
         tele.addData("Battery", Battery.isLow() ? "%.2f V  LOW: swap battery soon" : "%.2f V", Battery.volts());
         tele.addData("Flywheel (RT)", spinHeld ? "ON (held)" : flywheelOn
                 ? String.format("ON (stops in %.1f s)", FLYWHEEL_RUN_ON_SECONDS - sinceSpinReleased.seconds()) : "OFF");
-        tele.addData("Stopper (Y)", stopper.isOpen() ? "OPEN" : "CLOSED");
+        tele.addData("Stopper (Y)", !stopper.isOpen() ? "CLOSED" : stopper.isFullyOpen() ? "OPEN" : "OPENING");
         autoShoot.addTelemetry();
         Pose pose = follower.pose();
         tele.addData("Aim at hive (R1)", !aiming ? "OFF"

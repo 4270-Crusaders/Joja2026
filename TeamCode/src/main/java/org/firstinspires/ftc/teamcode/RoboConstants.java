@@ -61,6 +61,26 @@ public final class RoboConstants {
     public static double INDEXER_FEED_VOLTS    = 6.0;   // shooting: ~6 V to the motor, any battery level (raised from 5 V, 2026-10-24)
     public static double INDEXER_REVERSE_POWER = -1.0;
 
+    // ----- Indexer target RPM (2026-11-17) -----
+    // ENCODER WIRING: the indexer's encoder cable is in EXPANSION HUB encoder port 3. An encoder port belongs to the
+    // motor port with the same number, so it's READ through the motor on EH M3 = "intake" (the intake has no encoder
+    // of its own). If the intake motor or this cable ever moves, change INDEXER_ENCODER_MOTOR_NAME to match.
+    public static final String INDEXER_ENCODER_MOTOR_NAME = "intake";
+    // 5203 motor with a 3.7:1 gearbox (~1621.6 RPM): 28 counts per motor turn x 3.7 = 103.6 counts per output turn
+    public static double INDEXER_TPR = 28.0 * 3.7;
+    public static double INDEXER_GEAR_RATIO = 1.0;          // motor turns per roller turn (1 = roller on the motor)
+    // true = hold these RPMs (feedforward + P, battery compensated). false = the old fixed powers above.
+    public static boolean INDEXER_VELOCITY_ENABLED = true;
+    // Same speeds as the old powers: 1620 RPM x 0.9 / 0.5 / 0.35
+    public static double INDEXER_FEED_RPM      = 1350.0;   // shooting
+    public static double INDEXER_INTAKE_RPM    = 810.0;    // intaking
+    public static double INDEXER_FEED_SLOW_RPM = 567.0;    // shooting while the flywheel recovers (proportional feed)
+    // Control: power = kS + kV * targetRPM + kP * (targetRPM - RPM)   (at 12 V, scaled for the battery)
+    public static double INDEXER_kS = 0.1582;      // powecqqqqqqqo start turning
+    public static double INDEXER_kV = 0.0006524;  // power per RPM (1 / 1620: full power ~ full speed)
+    public static double INDEXER_kP = 0.00046;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
+    public static double INDEXER_NOMINAL_VOLTAGE = 12.0;
+
     // ===== Stopper =====
     // Control Hub servo port 0, goBILDA positional servo
     public static final String STOPPER_SERVO_NAME = "stopper";
@@ -69,6 +89,9 @@ public final class RoboConstants {
     // goBILDA speed servo: 0.0-1.0 spans ~270 deg on the SDK's default 600-2400us signal, so 90 deg = 0.333
     public static double STOPPER_CLOSED_POS = 0.25;  // intaking / holding balls (set by team 2026-10-24)
     public static double STOPPER_OPEN_POS   = 0.05;  // shooting (set by team 2026-10-24)
+    // How long the stopper takes to swing fully open (0.25 -> 0.05 = ~54 deg on a speed servo). The indexer +
+    // intake start only after this (2026-11-17). First ball still clips the stopper? Raise it. Feels slow? Lower it.
+    public static double STOPPER_OPEN_TIME_S = 0.25;
 
     // ====== Flywheel ======
     // 2x goBILDA 5203 bare motor (6000 RPM), same power to both
@@ -102,7 +125,7 @@ public final class RoboConstants {
     // Each ball shows up as a dip of more than HIT_RPM. The stopper closes by itself once no new dip for EMPTY_S
     // (balls gone), or no ball at all within NO_BALL_S, or after MAX_S. Once per RT press. R1 still works (cancels auto).
     public static boolean AUTO_SHOOT_ENABLED  = true;
-    public static double AUTO_SHOOT_READY_RPM = 50.0;  // opens too late / never? raise it. First shot weak? lower it.
+    public static double AUTO_SHOOT_READY_RPM = 80;  // opens too late / never? raise it. First shot weak? lower it.
     public static double AUTO_SHOOT_READY_S   = 0.15;  // must stay at speed this long (not just touch the target)
     public static double AUTO_SHOOT_HIT_RPM   = 60.0;  // dip size that counts as a ball. Missed balls? lower it.
     public static double AUTO_SHOOT_EMPTY_S   = 0.6;   // closes too early mid-volley? raise it. Stays open too long? lower it.
@@ -145,19 +168,19 @@ public final class RoboConstants {
     // If it still oscillates: lower kP. If it settles below target too slowly: raise kI a little.
     // 2026-11-02: kP 0.00015 / kI 0.0003 were too weak to hold the speed (it sagged ~500 RPM). Doubled both.
     // Shaking fast around target (+/-100 every few tenths of a second)? Lower kP. Slow drift below target? Raise kI.
-    public static double FLYWHEEL_LEFT_kP  = 0.0001125;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kI  = 0.0010682;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kP  = 0.0001015;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kI  = 0.0010514;  // SysId 2026-11-05
     public static double FLYWHEEL_LEFT_kD  = 0.0;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kV  = 0.0001909;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kS  = 0.1911;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kA  = 0.0000201;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kV  = 0.0001943;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kS  = 0.2037;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kA  = 0.0000188;  // SysId 2026-11-05
 
-    public static double FLYWHEEL_RIGHT_kP = 0.0000989;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kI = 0.0009787;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kP = 0.0000907;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kI = 0.0009175;  // SysId 2026-11-05
     public static double FLYWHEEL_RIGHT_kD = 0.0;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kV = 0.0001782;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kS = 0.1427;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kA = 0.0000180;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kV = 0.0001672;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kS = 0.2165;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kA = 0.0000165;  // SysId 2026-11-05
 
     // Smoothing for the measured acceleration, in SECONDS (2026-11-05: was a per-loop 0.3, which changed with the
     // loop speed). Encoder velocity is noisy; this filters out the noise. Bigger = smoother but reacts later.

@@ -17,7 +17,7 @@ Shooting is **manual**: the driver spins up and opens the stopper whenever they 
 | Left trigger (hold, > 0.3) | Intake / feed | Intake, Indexer, Stopper | Flywheel off: press → stopper `CLOSED`, Intake + Indexer `INTAKING`. Flywheel on + stopper open: Indexer `FEEDING` (shoots), stopper not touched |
 | X (hold) | Outtake (reverse) | Intake, Indexer | Intake `REVERSING`, Indexer `REVERSING` (stopper unchanged). 2026-11-11: was B |
 | A (press) | Set position to (0,0) | Odometry | Pinpoint X/Y = 0, heading kept (Pedro field: (0,0) bottom-left). 2026-11-09: was X, then moved to A |
-| B | (nothing) | – | 2026-11-11: outtake moved to X |
+| B | (nothing) | – | TeleOp is **JoJa Tele-A** (auto shoot). 2026-11-17: indexer + intake start only after the stopper has fully opened (`STOPPER_OPEN_TIME_S`) |
 | Left bumper / L1 (press) | Toggle match loader | Match Loader | Toggle only. Starts `UP` (0.64); each press `DOWN` (0.29) ↔ `UP` |
 
 **To shoot:** hold right trigger (flywheel + indexer) → press Y to open the stopper → balls feed (hold left trigger too to run the intake roller) → press Y again to close. Flywheel keeps spinning 0.5 s after you let go of RT.
