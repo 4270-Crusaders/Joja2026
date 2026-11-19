@@ -103,6 +103,17 @@ public final class RoboConstants {
     public static final int FLYWHEEL_TPR = 28;            // bare motor encoder, ticks per motor rev
     public static double FLYWHEEL_GEAR_RATIO    = 1.0;    // motor revs per wheel rev. JoJa: 1:1
     public static double FLYWHEEL_TARGET_RPM    = 3255; // wheel RPM (set by team 2026-10-24)
+    // ===== JoJa Tele: target RPM by distance to the target point (2026-11-18) =====
+    // Distance = robot to the target the aim picks (target 1 or 2 by robot x, see AIM_). The RPM is a straight line
+    // between the 4 points below (closer than point 1 = point 1's RPM, farther than point 4 = point 4's RPM).
+    // D-pad up / down adds +/-100 on top. false = the plain FLYWHEEL_TARGET_RPM (+ D-pad) like before.
+    // TO TUNE: drive to a spot, read "Distance to target" on the Driver Hub, use D-pad until it scores, then write
+    // that distance + RPM into one point. Distances must go up from 1 to 4. ALL 4 START AT 3255 = no change yet.
+    public static boolean RPM_BY_DISTANCE = true;
+    public static double RPM_DIST1_IN = 24.0,  RPM_AT_DIST1 = 3255;
+    public static double RPM_DIST2_IN = 45.0,  RPM_AT_DIST2 = 3255; // MEASURED 2026-11-18: 3255 scores from ~45 in
+    public static double RPM_DIST3_IN = 72.0,  RPM_AT_DIST3 = 3255;
+    public static double RPM_DIST4_IN = 96.0,  RPM_AT_DIST4 = 3255;
     // Panels graph zoom (JoJa Tele graph()): the y-axis shows TARGET +/- this many RPM. Anything outside is drawn
     // flat on the edge. Bigger = see more, smaller = see small wiggles. Live-tunable in Panels.
     public static double GRAPH_RPM_WINDOW = 75.0; // 2026-11-04: was 150, zoomed in more
@@ -226,19 +237,29 @@ public final class RoboConstants {
     public static double A_Y = 0.0;
     public static double A_HEADING_DEG = 0.0;
 
-    // ===== JoJa Tele R1: aim the shooter at the nearest hive (2026-11-13) =====
-    // (Replaces "drive to spot". Last spots, in the old turned map: spot 1 (-8.05, 53.85, 0), spot 2 (-115.85, 58.45, 180).)
-    // Pedro field: inches, (0,0) = bottom-left corner, heading 0 = facing +X, counterclockwise +.
-    // Needs the REAL field position: JoJa Tele starts from where the auto ended, or set A_X / A_Y / A_HEADING_DEG
-    // to a real field spot and press A there.
-    public static double HIVE_BOTTOM_X = 55.75;
-    public static double HIVE_BOTTOM_Y = 55.75;
-    public static double HIVE_TOP_X = 55.75;
-    public static double HIVE_TOP_Y = 88.75;
-    public static boolean AIM_SHOOTER_ON_BACK = true; // the shooter is on the back: the front points AWAY from the hive
-    public static double AIM_KP = 1.2;             // turn power per radian of error. Overshoots / wobbles? lower it
-    public static double AIM_MAX_TURN = 0.6;       // fastest turn power while aiming
-    public static double AIM_MIN_TURN = 0.08;      // smallest turn power (stops just short of the hive? raise it)
+    // ===== JoJa Tele M2 paddle: aim at a target point (2026-11-18, replaces the hive aim; was R1) =====
+    // heading theta = atan2(target y - robot y, target x - robot x)   (inverse tangent, all 4 quadrants)
+    // Coordinates are the SAME map the Driver Hub "Odometry/X, Y" shows (A = A_X, A_Y, A_HEADING_DEG).
+    // Button: the M2 back paddle, which sends B (checked 2026-11-18). M1 sends A = set (0,0), so M1 is NOT used for aim.
+    // Which target, by the robot's x:
+    //   x > AIM_TARGET1_ZONE_X (-50) -> target 1      x < AIM_TARGET2_ZONE_X (-70) -> target 2
+    //   in between: keeps the target it already had (no flip-flopping); just turned on in between = the nearer one
+    // (Team notes: target 1 heading 0 deg, target 2 heading 180 deg; not used by the code, atan2 sets the angle.)
+    public static final com.arcrobotics.ftclib.gamepad.GamepadKeys.Button AIM_BUTTON =
+            com.arcrobotics.ftclib.gamepad.GamepadKeys.Button.B;   // M2 paddle sends B
+    public static double AIM_TARGET1_ZONE_X = -50.0;
+    public static double AIM_TARGET2_ZONE_X = -70.0;
+    public static double AIM_TARGET1_X = -50;
+    public static double AIM_TARGET1_Y = 53.0;
+    public static double AIM_TARGET2_X = -83.0;
+    public static double AIM_TARGET2_Y = 53.0;
+    // The shooter is on the back: true = the robot's BACK points at the target (front heading = theta + 180).
+    // Robot aims exactly the wrong way round? flip this.
+    public static boolean AIM_SHOOTER_ON_BACK = true;
+    public static double AIM_KP = 1.0;             // turn power per radian of error. Overshoots / wobbles? lower it
+    public static double AIM_KD = 0.08;            // brake: turn power per rad/s of turning. Overshoots? raise it
+    public static double AIM_MAX_TURN = 0.5;       // fastest turn power while aiming
+    public static double AIM_MIN_TURN = 0.07;      // smallest turn power (stops just short? raise it. Buzzes? lower it)
     public static double AIM_TOLERANCE_DEG = 1.5;  // this close = AIMED, stop turning
     public static double AIM_CANCEL_STICK = 0.2;   // right stick moved more than this = you take over turning
 
