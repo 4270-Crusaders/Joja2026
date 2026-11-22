@@ -42,6 +42,11 @@ public class AutoShoot {
         this.telemetry = telemetry;
     }
 
+    private double emptySeconds = -1; // -1 = RoboConstants.AUTO_SHOOT_EMPTY_S
+
+    /** 2026-11-20: an auto can use a shorter "empty" time (no new ball this long = done). -1 = the RoboConstants value. */
+    public void setEmptySeconds(double seconds) { emptySeconds = seconds; }
+
     public Phase getPhase() { return phase; }
     public int getBalls() { return balls; }
     public String getLastReason() { return lastReason; }
@@ -107,7 +112,7 @@ public class AutoShoot {
                 if (dip) inDip = true;
 
                 String reason = null;
-                if (balls > 0 && !inDip && sinceHit.seconds() >= RoboConstants.AUTO_SHOOT_EMPTY_S) reason = "empty (no more balls)";
+                if (balls > 0 && !inDip && sinceHit.seconds() >= (emptySeconds >= 0 ? emptySeconds : RoboConstants.AUTO_SHOOT_EMPTY_S)) reason = "empty (no more balls)";
                 else if (balls == 0 && shootTimer.seconds() >= RoboConstants.AUTO_SHOOT_NO_BALL_S) reason = "no balls loaded";
                 else if (shootTimer.seconds() >= RoboConstants.AUTO_SHOOT_MAX_S) reason = "time limit";
                 if (reason != null) {

@@ -7,9 +7,12 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.interpolator.Interpolator;
+import com.pedropathing.revhub.drivetrains.Mecanum;
+import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.RoboConstants;
@@ -110,6 +113,28 @@ public abstract class JoJaPedroAuto extends OpMode {
     private boolean loaderUpOnNextPath = false; // set by Flower / Garden: the next path raises the match loader
     private boolean loaderUpSlowOnNextPath = false;
 
+    // ===== Step timer (2026-11-20): how long every step took, on the Driver Hub + logcat ("[AutoTime]") =====
+    private final ElapsedTime autoTimer = new ElapsedTime(); // since Play
+    private final List<String> stepTimes = new ArrayList<>();
+    private double totalSeconds = -1; // set when the last step finishes
+
+    // ===== Speed-up options (2026-11-20). Defaults = how the older autos always worked; a subclass may change
+    // them at the top of buildSteps(). =====
+    /** Seconds to stay intaking at a Garden intake / match loader stop. */
+    protected double intakeWaitS = RoboConstants.AUTO_FLOWER_WAIT_S;
+    /** Auto shoot "empty" time (no new ball for this long = done). -1 = RoboConstants.AUTO_SHOOT_EMPTY_S. */
+    protected double shootEmptyS = -1;
+    private final ElapsedTime loaderDownTimer = new ElapsedTime(); // since the match loader was told DOWN
+    /**
+     * true (default) = the 2026-11-20 path end: close enough (AUTO_END_TOL_...) -> stop + brake, give up after
+     * AUTO_ALIGN_MAX_S. false = the old way: done when Pedro reaches the end of the path, and Pedro keeps holding
+     * the exact spot (may wobble). 1.5tips-UP uses false.
+     */
+    protected boolean useEndTolerance = true;
+
+    /** The next path() raises the match loader (fast) as it starts driving (any action). */
+    protected void raiseLoaderDuringNextPath() { loaderUpOnNextPath = true; }
+
     /** The next path() raises the match loader SLOWLY (AUTO_LOADER_UP_SLOW_S) while it drives (any action). */
     protected void raiseLoaderSlowlyDuringNextPath() { loaderUpSlowOnNextPath = true; }
     private LoopTimer loopTimer; // 5-10 ms loop, telemetry every 50 ms
@@ -151,7 +176,11 @@ public abstract class JoJaPedroAuto extends OpMode {
         follower.setPose(s);
         pathEnd = s;
         loaderUpOnNextPath = false;
+        intakeWaitS = RoboConstants.AUTO_FLOWER_WAIT_S; // defaults (fresh from Panels); buildSteps() may change them
+        shootEmptyS = -1;
+        useEndTolerance = true;
         buildSteps();
+        autoShoot.setEmptySeconds(shootEmptyS);
         if (loaderUpOnNextPath) { // the auto ENDS with a Flower / Garden: still raise the match loader
             add("match loader up", new Step() {
                 public void start() { matchLoader.up(); }
@@ -159,6 +188,7 @@ public abstract class JoJaPedroAuto extends OpMode {
             });
         }
         loopTimer = new LoopTimer();
+        autoTimer.reset();
     }
 
     @Override
@@ -176,8 +206,17 @@ public abstract class JoJaPedroAuto extends OpMode {
                 stepStarted = true;
             }
             if (s.isDone()) {
+                String t = String.format("%.2f s  %s  (ends at %.1f s)%s", stepTimer.seconds(),
+                        stepNames.get(stepIndex), autoTimer.seconds(), pathNote);
+                pathNote = "";
+                stepTimes.add(t);
+                RobotLog.i("[AutoTime] " + t);
                 stepIndex++;
                 stepStarted = false;
+                if (stepIndex >= steps.size()) {
+                    totalSeconds = autoTimer.seconds();
+                    RobotLog.i("[AutoTime] TOTAL %.1f s", totalSeconds);
+                }
             }
         }
 
@@ -198,6 +237,11 @@ public abstract class JoJaPedroAuto extends OpMode {
                 flywheel.getLeftRpm(), flywheel.getRightRpm(), flywheel.getTargetRpm());
         tele.addData("Last shot", lastShot);
         tele.addData("Loop avg / max ms", "%.1f / %.1f", loopTimer.getAverageMs(), loopTimer.getMaxMs());
+        // Step timer: running = the last 5 steps; finished = every step + the total (stays on screen until Stop)
+        tele.addData("AUTO TIME", totalSeconds >= 0 ? String.format("TOTAL %.1f s  %s", totalSeconds,
+                totalSeconds <= 30.0 ? "(fits in 30 s)" : "(OVER 30 s!)") : String.format("%.1f s", autoTimer.seconds()));
+        int from = totalSeconds >= 0 ? 0 : Math.max(0, stepTimes.size() - 5);
+        for (int i = from; i < stepTimes.size(); i++) tele.addLine((i + 1) + ". " + stepTimes.get(i));
         panels.update(telemetry);
     }
 
@@ -220,6 +264,9 @@ public abstract class JoJaPedroAuto extends OpMode {
     /** What to do AFTER a path (the path's name in the Pedro Visualizer). */
     protected enum Then {
         SHOOT,    // "Shoot..."   flywheel spins up DURING the path, then auto shoot at the end (like JoJa Tele)
+        SHOOT_KEEP_SPINNING, // same as SHOOT, but the flywheel KEEPS spinning after (next shoot is soon: no spin-up wait)
+        APPROACH_LOADER, // drive; the match loader starts going DOWN AUTO_LOADER_MOVE_S before the end, so it is
+                         //               already down on arrival (the next LOADER_DOWN then doesn't stop to wait)
         FLOWER,   // "Flower" (1.5tips-UP): drive to the end, THEN match loader DOWN + intake + indexer for
                   //               AUTO_FLOWER_WAIT_S (3 s), then off. The next path raises the match loader UP as it drives.
         COLLECT,  // "Garden": intake runs DURING the path, match loader DOWN AUTO_FLOWER_EARLY_S before the end,
@@ -240,21 +287,30 @@ public abstract class JoJaPedroAuto extends OpMode {
     /** Drive one path, then do {@code then}. points = control points (if any), then the END point. */
     protected void path(String name, Then then, Interpolator heading, Pose... points) {
         switch (then) {
+            // 2026-11-20: stopper CLOSED while driving to the shoot spot (no ball leaks out early); auto shoot opens it there
             case SHOOT:
-                follow(name, new Runnable() { public void run() { flywheel.spinUp(); } }, null, heading, points);
+                follow(name, new Runnable() { public void run() { stopper.close(); flywheel.spinUp(); } }, null, heading, points);
                 shootNow();
+                break;
+            case SHOOT_KEEP_SPINNING:
+                follow(name, new Runnable() { public void run() { stopper.close(); flywheel.spinUp(); } }, null, heading, points);
+                shootNow(true);
+                break;
+            case APPROACH_LOADER:
+                follow(name, null, new Runnable() { public void run() { lowerLoader(); } },
+                        RoboConstants.AUTO_LOADER_MOVE_S, heading, points);
                 break;
             case FLOWER:
                 // 2026-11-14: drive to the end, THEN match loader down + intake + indexer 3 s (then off).
                 // The next path raises the match loader while it drives.
                 follow(name, null, null, heading, points);
                 loaderDownStep();
-                intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
+                intakeForStep(intakeWaitS);
                 loaderUpOnNextPath = true;
                 break;
             case COLLECT:
                 follow(name, new Runnable() { public void run() { collectOn(); } },
-                        new Runnable() { public void run() { matchLoader.down(); } }, heading, points);
+                        new Runnable() { public void run() { lowerLoader(); } }, heading, points);
                 waitFor(RoboConstants.AUTO_COLLECT_DWELL_S);
                 loaderUpOnNextPath = true; // match loader goes back up while driving the next path
                 break;
@@ -263,18 +319,18 @@ public abstract class JoJaPedroAuto extends OpMode {
                 break;
             case INTAKE_AFTER:
                 follow(name, null, null, heading, points);
-                intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
+                intakeForStep(intakeWaitS);
                 break;
             case INTAKE_STAY:
                 follow(name, new Runnable() { public void run() { collectOn(); } }, null, heading, points);
-                intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
+                intakeForStep(intakeWaitS);
                 break;
             case LOADER_DOWN:
                 // 1) match loader down (wait for the servo)  2) drive  3) intake + indexer for 3 s there, then off
                 loaderDownStep();
                 // 2026-11-14: DOWN again as the path starts, so it's surely down the whole way in
                 follow(name, new Runnable() { public void run() { matchLoader.down(); } }, null, heading, points);
-                intakeForStep(RoboConstants.AUTO_FLOWER_WAIT_S);
+                intakeForStep(intakeWaitS);
                 break;
             case LOADER_UP:
                 follow(name, null, null, heading, points);
@@ -307,6 +363,12 @@ public abstract class JoJaPedroAuto extends OpMode {
      */
     private void follow(String name, final Runnable onStart, final Runnable onNearEnd, Interpolator heading,
                         Pose... points) {
+        follow(name, onStart, onNearEnd, RoboConstants.AUTO_FLOWER_EARLY_S, heading, points);
+    }
+
+    /** Same, but onNearEnd runs {@code earlySeconds} before the end. */
+    private void follow(String name, final Runnable onStart, final Runnable onNearEnd, final double earlySeconds,
+                        Interpolator heading, Pose... points) {
         Pose[] all = new Pose[points.length + 1];
         all[0] = pathEnd;
         System.arraycopy(points, 0, all, 1, points.length);
@@ -319,22 +381,53 @@ public abstract class JoJaPedroAuto extends OpMode {
         loaderUpOnNextPath = false;
         final boolean loaderUpSlow = loaderUpSlowOnNextPath; // see raiseLoaderSlowlyDuringNextPath()
         loaderUpSlowOnNextPath = false;
+        final Pose endPose = path.endPose();
         add("path " + number + (name != null && !name.isEmpty() ? " (" + name + ")" : ""), new Step() {
             boolean nearEndDone = false;
+            boolean reachedEnd = false;
+            final ElapsedTime alignTimer = new ElapsedTime(); // since it reached the end of the curve
+            final ElapsedTime stuckTimer = new ElapsedTime(); // since it last moved 0.5 in
+            Pose anchor;
             public void start() {
                 nearEndDone = false;
+                reachedEnd = false;
+                stuckTimer.reset();
+                anchor = follower.pose();
                 if (loaderUp) matchLoader.up(); // raised while this path drives away from the Flower / Garden
                 if (loaderUpSlow) matchLoader.upSlowly(RoboConstants.AUTO_LOADER_UP_SLOW_S);
                 if (onStart != null) onStart.run();
                 follower.follow(path); // Pedro holds the end point after (holdEnd)
             }
             public boolean isDone() {
-                boolean done = follower.atParametricEnd() || !follower.isBusy();
+                // 2026-11-20: done = close enough (AUTO_END_TOL_IN / _DEG), not the exact spot; then STOP (brake)
+                // so it doesn't wobble. Can't line up within AUTO_ALIGN_MAX_S, or stuck that long = go on anyway.
+                Pose p = follower.pose();
+                if (!reachedEnd && (follower.atParametricEnd() || !follower.isBusy())) {
+                    reachedEnd = true;
+                    alignTimer.reset();
+                }
+                if (Math.hypot(p.x() - anchor.x(), p.y() - anchor.y()) > 0.5) {
+                    anchor = p;
+                    stuckTimer.reset();
+                }
+                double distErr = Math.hypot(endPose.x() - p.x(), endPose.y() - p.y());
+                double headErr = Math.toDegrees(Math.abs(Math.atan2(Math.sin(endPose.heading() - p.heading()),
+                        Math.cos(endPose.heading() - p.heading()))));
+                boolean close = distErr <= RoboConstants.AUTO_END_TOL_IN && headErr <= RoboConstants.AUTO_END_TOL_DEG;
+                boolean gaveUp = (reachedEnd && alignTimer.seconds() >= RoboConstants.AUTO_ALIGN_MAX_S)
+                        || stuckTimer.seconds() >= RoboConstants.AUTO_ALIGN_MAX_S;
+                boolean done = (reachedEnd && close) || gaveUp;
+                if (!useEndTolerance) {
+                    done = reachedEnd; // old way: end of the path reached, Pedro keeps holding the exact spot
+                } else if (done) {
+                    stopAndBrake();
+                    if (!close) pathNote = String.format(" GAVE UP lining up (%.1f in, %.0f deg off)", distErr, headErr);
+                }
                 if (onNearEnd != null && !nearEndDone) {
                     // time left = distance left / speed (speed floored so a slow robot still triggers near the end)
                     double speed = Math.max(Math.abs(follower.tangentialVelocity()), 5.0); // in/s
                     double secondsLeft = follower.remainingDistance() / speed;
-                    if (done || (stepTimer.seconds() > 0.1 && secondsLeft <= RoboConstants.AUTO_FLOWER_EARLY_S)) {
+                    if (done || (stepTimer.seconds() > 0.1 && secondsLeft <= earlySeconds)) {
                         onNearEnd.run();
                         nearEndDone = true;
                     }
@@ -344,12 +437,32 @@ public abstract class JoJaPedroAuto extends OpMode {
         });
     }
 
-    /** Match loader down, then wait AUTO_LOADER_MOVE_S so the servo is down before the next step. */
+    /**
+     * Match loader down, then wait until it has been down AUTO_LOADER_MOVE_S, so the servo is all the way down before
+     * the next step. 2026-11-20: if it was already lowered while driving in (APPROACH_LOADER), it only waits the
+     * part of AUTO_LOADER_MOVE_S that's left (usually nothing).
+     */
     private void loaderDownStep() {
         add("match loader down", new Step() {
-            public void start() { matchLoader.down(); }
-            public boolean isDone() { return stepTimer.seconds() >= RoboConstants.AUTO_LOADER_MOVE_S; }
+            public void start() { if (matchLoader.getState() != MatchLoader.State.DOWN) lowerLoader(); }
+            public boolean isDone() { return loaderDownTimer.seconds() >= RoboConstants.AUTO_LOADER_MOVE_S; }
         });
+    }
+
+    /**
+     * Path done: stop driving and BRAKE, so the robot sits still (no wobbling back and forth for the exact spot)
+     * while it shoots / intakes. Brake is set THROUGH Pedro (its Mecanum remembers the setting, see JoJa Tele).
+     */
+    private void stopAndBrake() {
+        follower.stop();
+        ((Mecanum) follower.drivetrain).setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+    }
+    private String pathNote = ""; // added to the step timer line, e.g. " GAVE UP lining up"
+
+    /** Match loader DOWN + start its "how long has it been down" timer (for loaderDownStep). */
+    private void lowerLoader() {
+        if (matchLoader.getState() != MatchLoader.State.DOWN) loaderDownTimer.reset();
+        matchLoader.down();
     }
 
     /** Stay here with intake + indexer on (stopper closed) for {@code seconds}, then turn them off. */
@@ -383,8 +496,11 @@ public abstract class JoJaPedroAuto extends OpMode {
      * (AUTO_SHOOT_READY_...), indexer + intake feed (proportional feed), and the stopper closes once no more balls
      * come through (AUTO_SHOOT_EMPTY_S). Then everything off. Never longer than AUTO_SHOOT_STEP_MAX_S.
      */
-    protected void shootNow() {
-        add("shoot", new Step() {
+    protected void shootNow() { shootNow(false); }
+
+    /** keepSpinning = the flywheel stays on after this shot (everything else off), so the next shoot needn't spin up. */
+    protected void shootNow(final boolean keepSpinning) {
+        add(keepSpinning ? "shoot (flywheel stays on)" : "shoot", new Step() {
             public void start() {
                 flywheel.spinUp();
                 autoShoot.update(false, true); // fresh start (IDLE)
@@ -410,6 +526,7 @@ public abstract class JoJaPedroAuto extends OpMode {
                         : "TIMEOUT (never reached target RPM?)";
                 autoShoot.update(false, true);
                 allOff();
+                if (keepSpinning) flywheel.spinUp();
                 return true;
             }
         });

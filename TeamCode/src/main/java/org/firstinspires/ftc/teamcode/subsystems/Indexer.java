@@ -61,7 +61,19 @@ public class Indexer extends SubsystemBase {
         RobotLog.i("[Indexer] Initialized.");
     }
 
-    public void setState(State state) { this.state = state; }
+    public void setState(State state) {
+        if (state != this.state) { // new state: forget the jam, start the "how long in this state" timer
+            jammed = false;
+            stateTimer.reset();
+        }
+        this.state = state;
+    }
+
+    // 2026-11-20 jam (INTAKING with balls stacked against the closed stopper), see RoboConstants INDEXER_JAM_...
+    private boolean jammed = false;
+    private final ElapsedTime stateTimer = new ElapsedTime(); // since the state changed
+    private final ElapsedTime slowTimer = new ElapsedTime();  // since the roller was last at INDEXER_JAM_RPM or faster
+    public boolean isJammed() { return jammed; }
 
     /** Proportional feed (Flywheel.getFeedScale()): FEEDING goes from the slow feed (0) to the full feed (1). */
     public void setFeedScale(double scale) { feedScale = Math.max(0.0, Math.min(1.0, scale)); }
@@ -118,6 +130,17 @@ public class Indexer extends SubsystemBase {
             if (!RoboConstants.INDEXER_VELOCITY_ENABLED || encoder == null) targetRpm = 0.0;
         }
 
+        // INTAKING: don't shove the balls through the closed stopper (2026-11-20)
+        if (state == State.INTAKING) {
+            target = Math.min(target, RoboConstants.INDEXER_INTAKE_MAX_POWER);
+            if (encoder != null) {
+                if (rpm >= RoboConstants.INDEXER_JAM_RPM) slowTimer.reset();
+                // 0.4 s grace after starting (it's slow while it spins up), then slow for JAM_S = full, stop pushing
+                if (stateTimer.seconds() > 0.4 && slowTimer.seconds() >= RoboConstants.INDEXER_JAM_S) jammed = true;
+            }
+            if (jammed) target = Math.min(target, RoboConstants.INDEXER_HOLD_POWER);
+        }
+
         double dt = Math.min(rampTimer.seconds(), 0.1); // cap: a long gap between loops shouldn't skip the ramp
         rampTimer.reset();
 
@@ -139,6 +162,7 @@ public class Indexer extends SubsystemBase {
         telemetry.addData("Indexer/RPM", "%.0f", rpm);
         telemetry.addData("Indexer/Target RPM", "%.0f", targetRpm);
         telemetry.addData("Indexer/Power", "%.2f", appliedPower);
+        if (state == State.INTAKING) telemetry.addData("Indexer/Full (against stopper)", jammed ? "YES: holding only" : "no");
         if (encoder == null) telemetry.addData("Indexer/Encoder", "NOT FOUND (open loop)");
     }
 }

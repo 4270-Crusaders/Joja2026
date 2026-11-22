@@ -29,7 +29,7 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
 /**
  * JoJa Tele-A: driver TeleOp. MANUAL shooting (2026-11-18, like before auto shoot): RT spins the flywheel, R1 opens /
  * closes the stopper, and the indexer + intake feed once the stopper has FINISHED opening (STOPPER_OPEN_TIME_S).
- * The M2 back paddle (sends B) aims at target 1 or 2, picked by the robot's x.
+ * A or B (= M1 / M2 back paddles) aims at target 1 or 2, picked by the robot's x. Y = set (0,0).
  */
 @TeleOp(name="JoJa Tele-A", group="Competition")
 public class JoJaTeleOp extends OpMode {
@@ -46,9 +46,9 @@ public class JoJaTeleOp extends OpMode {
     private MatchLoader matchLoader;
     // Pedro (Pinpoint) position on the Pedro field. In TeleOp it only reads the position (never drives the motors).
     private Follower follower;
-    private boolean aiming = false;   // M2: turn so the shooter points at target 1 / 2 (AIM_TARGETn_X/Y)
+    private boolean aiming = false;   // A / B: turn so the shooter points at target 1 / 2 (AIM_TARGETn_X/Y)
     private double aimErrDeg = 0.0, aimDist = 0.0, aimThetaDeg = 0.0;
-    private int aimTarget = 1; // which target M2 is aiming at (by robot x)
+    private int aimTarget = 1; // which target A / B is aiming at (by robot x)
     private double aimLastHeading = 0.0;
     private boolean aimJustStarted = true;
     private final ElapsedTime aimTimer = new ElapsedTime();
@@ -58,7 +58,7 @@ public class JoJaTeleOp extends OpMode {
     private boolean intakeWasHeld = false; // for left-trigger press / release edges
     private LoopTimer loopTimer; // 5-10 ms loop, telemetry every 50 ms (see utils/LoopTimer)
     private static final double FLYWHEEL_RUN_ON_SECONDS = 0.5; // flywheel keeps spinning this long after RT is released
-    private static final double TARGET_RPM_STEP = 100.0; // D-pad up / down changes the target RPM by this much
+    private static final double TARGET_RPM_STEP = 10.0; // D-pad up / down changes the target RPM by this much (2026-11-22: was 100)
     private double codeTargetRpm; // FLYWHEEL_TARGET_RPM at init, put back in stop() so the autos use the normal value
     private double rpmOffset = 0.0; // D-pad up / down total (+/- 100 per press)
     private final ElapsedTime sinceSpinReleased = new ElapsedTime();
@@ -148,16 +148,17 @@ public class JoJaTeleOp extends OpMode {
         double fwd = driverOp.getLeftY(), strafe = driverOp.getLeftX(), turn = driverOp.getRightX();
         follower.localizer.update(); // position only: in TeleOp Pedro never drives the motors
 
-        // ===== M2 back paddle (sends B; 2026-11-18, was R1): aim on/off (atan2). You keep driving with the left
-        // stick; the robot turns itself so the shooter points at the target (picked by robot x, see aimTurn).
-        // M2 again, or moving the right stick, = off. =====
-        if (driverOp.wasJustPressed(RoboConstants.AIM_BUTTON)) {
-            aiming = !aiming;
+        // ===== A / B (M1 / M2 paddles send A / B): auto heading while HELD (2026-11-22, was a toggle). You keep
+        // driving with the left stick; the robot turns itself so the shooter points at the target (picked by robot
+        // x, see aimTurn). Let go = off. Moving the right stick while holding = you turn instead. =====
+        boolean aimHeld = driverOp.getButton(GamepadKeys.Button.A) || driverOp.getButton(GamepadKeys.Button.B);
+        boolean aimNow = aimHeld && Math.abs(turn) <= RoboConstants.AIM_CANCEL_STICK;
+        if (aimNow && !aiming) {
             aimJustStarted = true; // fresh turn-speed measurement
             aimTimer.reset();
         }
+        aiming = aimNow;
         pickTarget(follower.pose()); // target 1 or 2 + distance to it (for the aim AND the target RPM)
-        if (aiming && Math.abs(turn) > RoboConstants.AIM_CANCEL_STICK) aiming = false;
         if (aiming) turn = aimTurn();
         drivetrain.drive(fwd, strafe, turn);
 
@@ -167,8 +168,8 @@ public class JoJaTeleOp extends OpMode {
         }
         // 2026-11-09: the match loader MIDDLE position has no button (MatchLoader.middle() etc. still exist).
 
-        // ===== Odometry: A (or the M1 paddle, which sends A) = this spot is (0,0) =====
-        if (driverOp.wasJustPressed(GamepadKeys.Button.A)) follower.setPose(aPose()); // x, y AND heading (RoboConstants A_...)
+        // ===== Odometry: Y = this spot is (0,0) (2026-11-20: was A) =====
+        if (driverOp.wasJustPressed(GamepadKeys.Button.Y)) follower.setPose(aPose()); // x, y AND heading (RoboConstants A_...)
 
         // Outtake (reverse intake + indexer): hold X (2026-11-11: was B; B now does nothing)
         boolean reverseHeld = driverOp.getButton(GamepadKeys.Button.X);
@@ -267,7 +268,7 @@ public class JoJaTeleOp extends OpMode {
         tele.addData("Distance to target", "%.1f in  (target %d)", aimDist, aimTarget);
         tele.addData("Stopper (R1)", !stopper.isOpen() ? "CLOSED" : stopper.isFullyOpen() ? "OPEN" : "OPENING");
         Pose pose = follower.pose();
-        tele.addData("Aim (M2)", !aiming ? "OFF"
+        tele.addData("Aim (A / B)", !aiming ? "OFF"
                 : String.format("target %d  %s  (error %.1f deg, %.0f in away)", aimTarget,
                         Math.abs(aimErrDeg) <= RoboConstants.AIM_TOLERANCE_DEG ? "AIMED" : "turning", aimErrDeg, aimDist));
         if (aiming) {
@@ -290,7 +291,7 @@ public class JoJaTeleOp extends OpMode {
 
     /**
      * Which target (aimTarget) and how far away it is (aimDist), every loop. By the robot's x: x > AIM_TARGET1_ZONE_X
-     * = target 1, x < AIM_TARGET2_ZONE_X = target 2, in between = keep the last one (M2 just pressed = the nearer one).
+     * = target 1, x < AIM_TARGET2_ZONE_X = target 2, in between = keep the last one (A / B just pressed = the nearer one).
      */
     private void pickTarget(Pose p) {
         double d1 = Math.hypot(RoboConstants.AIM_TARGET1_X - p.x(), RoboConstants.AIM_TARGET1_Y - p.y());
@@ -322,7 +323,7 @@ public class JoJaTeleOp extends OpMode {
     }
 
     /**
-     * M2 aim: turn power that points the SHOOTER at target aimTarget (RoboConstants AIM_TARGETn_X/Y, same map as Odometry/X,Y).
+     * A / B aim: turn power that points the SHOOTER at target aimTarget (RoboConstants AIM_TARGETn_X/Y, same map as Odometry/X,Y).
      * theta = atan2(target y - robot y, target x - robot x). The shooter is on the back (AIM_SHOOTER_ON_BACK), so the
      * robot's FRONT faces theta + 180. PD turn: AIM_KP * error - AIM_KD * turn rate, at most AIM_MAX_TURN, at least
      * AIM_MIN_TURN (so it doesn't stall just short), 0 once within AIM_TOLERANCE_DEG.

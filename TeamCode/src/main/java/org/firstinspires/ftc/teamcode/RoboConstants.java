@@ -80,6 +80,16 @@ public final class RoboConstants {
     public static double INDEXER_kV = 0.0006524;  // power per RPM (1 / 1620: full power ~ full speed)
     public static double INDEXER_kP = 0.00046;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
     public static double INDEXER_NOMINAL_VOLTAGE = 12.0;
+    // 2026-11-20: balls stacked against the CLOSED stopper slow the roller, and the RPM control then pushed up to
+    // full power: enough to force the stopper open (Flower intaking). So while INTAKING:
+    //   - power is never more than INDEXER_INTAKE_MAX_POWER
+    //   - roller below INDEXER_JAM_RPM for INDEXER_JAM_S = balls are against the stopper (full): only
+    //     INDEXER_HOLD_POWER (holds the balls, doesn't shove them) until the indexer gets another state
+    // Stopper still pushed open? lower INDEXER_HOLD_POWER / INDEXER_INTAKE_MAX_POWER. Balls not going in? raise them.
+    public static double INDEXER_INTAKE_MAX_POWER = 0.75;
+    public static double INDEXER_JAM_RPM  = 300.0;
+    public static double INDEXER_JAM_S    = 0.15;
+    public static double INDEXER_HOLD_POWER = 0.2;
 
     // ===== Stopper =====
     // Control Hub servo port 0, goBILDA positional servo
@@ -148,7 +158,20 @@ public final class RoboConstants {
     public static double AUTO_FLOWER_EARLY_S   = 0.3;  // "Flower": match loader down + intake this long BEFORE arriving
     public static double AUTO_FLOWER_WAIT_S    = 3.0;  // "Flower" / "Matchloader-down": stay there this long, intaking (2026-11-13: 4 -> 3)
     public static double AUTO_LOADER_MOVE_S    = 0.6;  // "Matchloader-down": wait for the servo to get ALL the way down before driving (2026-11-14: 0.3 -> 0.6)
-    public static double AUTO_LOADER_UP_SLOW_S = 1.5;  // Punahou: match loader goes UP slowly over this long while driving
+    // ===== Path end (all autos, 2026-11-20): stop the oscillating at the end of a path =====
+    // A path is done once the robot is within AUTO_END_TOL_IN and AUTO_END_TOL_DEG of its end point. Then the
+    // robot STOPS (brakes) instead of fighting for the exact spot, so it doesn't wobble while it shoots / intakes.
+    // Not within that AUTO_ALIGN_MAX_S after reaching the end, or stuck (moved < 0.5 in for AUTO_ALIGN_MAX_S)
+    // = give up and do the next step anyway.
+    //   Still wobbles? raise the tolerances. Stops too far from the spot? lower them.
+    public static double AUTO_END_TOL_IN  = 1.5;   // inches from the end point
+    public static double AUTO_END_TOL_DEG = 4.0;   // degrees from the end heading
+    public static double AUTO_ALIGN_MAX_S = 3.0;   // longest it tries to line up before going on
+    // 2tips-DOWN2 only (2026-11-20, to fit in 30 s). The other autos keep the values above.
+    //   Balls not all in at a stop? raise AUTO2_INTAKE_WAIT_S. Last ball of a volley left in? raise AUTO2_SHOOT_EMPTY_S.
+    public static double AUTO2_INTAKE_WAIT_S  = 2.0;  // Garden intake / match loader stops (others: AUTO_FLOWER_WAIT_S 3 s)
+    public static double AUTO2_SHOOT_EMPTY_S  = 0.4;  // auto shoot "empty" time (others: AUTO_SHOOT_EMPTY_S 0.6 s)
+    public static double AUTO_LOADER_UP_SLOW_S = 1.5;  // LOADER_UP_SLOW: match loader goes UP slowly over this long while driving (no auto uses it since Punahou was deleted 2026-11-20)
     // MASTER SWITCH (2026-11-05): false = NO feed gate. Indexer + intake feed at full speed the whole time the stopper
     // is open, no waiting for spin-up, no slowing during dips (like before the gate existed). Fastest balls/sec.
     // true = everything below (spin-up wait + proportional feed). Live-tunable in Panels.
@@ -237,16 +260,14 @@ public final class RoboConstants {
     public static double A_Y = 0.0;
     public static double A_HEADING_DEG = 0.0;
 
-    // ===== JoJa Tele M2 paddle: aim at a target point (2026-11-18, replaces the hive aim; was R1) =====
+    // ===== JoJa Tele A / B: aim at a target point (2026-11-18, replaces the hive aim; was R1) =====
     // heading theta = atan2(target y - robot y, target x - robot x)   (inverse tangent, all 4 quadrants)
     // Coordinates are the SAME map the Driver Hub "Odometry/X, Y" shows (A = A_X, A_Y, A_HEADING_DEG).
-    // Button: the M2 back paddle, which sends B (checked 2026-11-18). M1 sends A = set (0,0), so M1 is NOT used for aim.
     // Which target, by the robot's x:
     //   x > AIM_TARGET1_ZONE_X (-50) -> target 1      x < AIM_TARGET2_ZONE_X (-70) -> target 2
     //   in between: keeps the target it already had (no flip-flopping); just turned on in between = the nearer one
     // (Team notes: target 1 heading 0 deg, target 2 heading 180 deg; not used by the code, atan2 sets the angle.)
-    public static final com.arcrobotics.ftclib.gamepad.GamepadKeys.Button AIM_BUTTON =
-            com.arcrobotics.ftclib.gamepad.GamepadKeys.Button.B;   // M2 paddle sends B
+    // 2026-11-20: auto heading = A or B (M1 / M2 paddles), zeroing = Y. Buttons are in JoJaTeleOp.
     public static double AIM_TARGET1_ZONE_X = -50.0;
     public static double AIM_TARGET2_ZONE_X = -70.0;
     public static double AIM_TARGET1_X = -50;
