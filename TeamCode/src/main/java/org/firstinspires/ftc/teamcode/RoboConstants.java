@@ -270,10 +270,10 @@ public final class RoboConstants {
     // 2026-11-20: auto heading = A or B (M1 / M2 paddles), zeroing = Y. Buttons are in JoJaTeleOp.
     public static double AIM_TARGET1_ZONE_X = -50.0;
     public static double AIM_TARGET2_ZONE_X = -70.0;
-    public static double AIM_TARGET1_X = -50;
-    public static double AIM_TARGET1_Y = 53.0;
-    public static double AIM_TARGET2_X = -83.0;
-    public static double AIM_TARGET2_Y = 53.0;
+    public static double AIM_TARGET1_X = -45.5;
+    public static double AIM_TARGET1_Y = 54.0;
+    public static double AIM_TARGET2_X = -80.0;
+    public static double AIM_TARGET2_Y = 54.0;
     // The shooter is on the back: true = the robot's BACK points at the target (front heading = theta + 180).
     // Robot aims exactly the wrong way round? flip this.
     public static boolean AIM_SHOOTER_ON_BACK = true;

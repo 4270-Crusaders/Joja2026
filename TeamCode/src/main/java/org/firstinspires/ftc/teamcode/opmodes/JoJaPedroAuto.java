@@ -352,6 +352,16 @@ public abstract class JoJaPedroAuto extends OpMode {
         }
     }
 
+    /**
+     * Same as Then.SHOOT (stopper closed + flywheel spins up while driving), but WAITS {@code waitS}
+     * at the end of the path before shooting.
+     */
+    protected void pathWaitThenShoot(String name, double waitS, Interpolator heading, Pose... points) {
+        follow(name, new Runnable() { public void run() { stopper.close(); flywheel.spinUp(); } }, null, heading, points);
+        waitFor(waitS);
+        shootNow();
+    }
+
     /** Drive one path (no action). */
     protected void follow(Interpolator heading, Pose... points) { follow(null, null, null, heading, points); }
 

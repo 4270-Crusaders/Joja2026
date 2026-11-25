@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 /**
  * From AutoPath/1tip-up.pp.json (RED numbers; BLUE is flipped automatically). 2026-11-20 (updated 19:59 visualizer).
- *   Shoot1 -> shoot | Flower -> drive up to it | Matchloader-down -> match loader DOWN, drive in, intake + indexer 3 s |
+ *   wait 10 s at the start | Shoot1 -> shoot | Flower -> drive up to it | Matchloader-down -> match loader DOWN, drive in, intake + indexer 3 s |
  *   Matchloader-up -> drive out, match loader UP | Shoot2 -> shoot | Park
  */
 @Autonomous(name="JoJa 1tip-up", group="Pedro")
@@ -18,6 +18,7 @@ public class JoJaAuto1TipUp extends JoJaPedroAuto {
 
     @Override
     protected void buildSteps() {
+        waitFor(10.0); // 2026-11-22: stay at the start 10 s, then do the whole path
         path("Shoot1", Then.SHOOT, constant(270),
                 pt(57.46, 124.97));
         path("Flower", Then.NOTHING, constant(270),
