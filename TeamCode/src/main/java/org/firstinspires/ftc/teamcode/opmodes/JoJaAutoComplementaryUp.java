@@ -18,7 +18,7 @@ public class JoJaAutoComplementaryUp extends JoJaPedroAuto {
 
     @Override
     protected void buildSteps() {
-        waitFor(8 .0);
+        waitFor(8.0);
 
         path("Shoot1", Then.SHOOT, constant(270),
                 pt(58.96, 124.96));

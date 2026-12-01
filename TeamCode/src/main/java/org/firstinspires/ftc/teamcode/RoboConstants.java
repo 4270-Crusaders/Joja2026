@@ -284,6 +284,28 @@ public final class RoboConstants {
     public static double AIM_TOLERANCE_DEG = 1.5;  // this close = AIMED, stop turning
     public static double AIM_CANCEL_STICK = 0.2;   // right stick moved more than this = you take over turning
 
+    // ====== Turret (2026-11-30, JoJa Turret Test only so far) ======
+    // REV Smart Robot Servo, CONTINUOUS mode (config type: Continuous Rotation Servo), Expansion Hub servo port 5, 1:1 to the turret
+    public static final String TURRET_SERVO_NAME = "turret";
+    // REV Through Bore (A/B) on the turret, in CONTROL HUB encoder port 3: READ through the motor on CH M3 = "indexer"
+    // (the indexer's own encoder cable is in EH 3, so CH 3 is free)
+    public static final String TURRET_ENCODER_MOTOR_NAME = INDEXER_MOTOR_NAME;
+    public static double TURRET_TICKS_PER_REV   = 8192.0; // REV Through Bore
+    // Measure these with JoJa Turret Test. + angle = left (counterclockwise from above)
+    public static double TURRET_ENCODER_SIGN = 1.0;       // 1 or -1
+    public static double TURRET_SERVO_SIGN   = 1.0;       // 1 or -1
+    public static double TURRET_LEFT_LIMIT_DEG  = 0.0;    // + number. 0 = not measured
+    public static double TURRET_RIGHT_LIMIT_DEG = 0.0;    // - number. 0 = not measured
+    public static double TURRET_LIMIT_MARGIN_DEG = 3.0;   // stay this far inside the limits
+    public static boolean TURRET_ZERO_FACES_BACK = true;  // turret 0 deg points to the robot's back
+    public static double TURRET_X_OFFSET_IN = 0.0;        // turret center from robot center: + = forward
+    public static double TURRET_Y_OFFSET_IN = 0.0;        // + = left
+    public static double TURRET_TEST_POWER      = 0.3;    // D-pad speed, and the fastest A goes
+    public static double TURRET_TEST_SLOW_POWER = 0.12;   // LB / RB speed
+    public static double TURRET_KP        = 0.01;         // A: power per degree from 0. Overshoots? lower it
+    public static double TURRET_MIN_POWER = 0.08;         // A: smallest power. Stops short? raise it. Wobbles? lower it
+    public static double TURRET_TOLERANCE_DEG = 2.0;      // this close = at 0
+
     // ====== Battery / voltage compensation (2026-11-09, utils/Battery) ======
     // Intake + indexer + drive powers are scaled by NOMINAL / battery, so they run the same speed as the battery drains.
     // (The flywheel always compensates, to its own FLYWHEEL_NOMINAL_VOLTAGE: its SysId gains depend on it.)
