@@ -72,7 +72,7 @@ public final class RoboConstants {
     // true = hold these RPMs (feedforward + P, battery compensated). false = the old fixed powers above.
     public static boolean INDEXER_VELOCITY_ENABLED = true;
     // Same speeds as the old powers: 1620 RPM x 0.9 / 0.5 / 0.35
-    public static double INDEXER_FEED_RPM      = 1350.0;   // shooting
+    public static double INDEXER_FEED_RPM      = 1000.0;   // shooting
     public static double INDEXER_INTAKE_RPM    = 810.0;    // intaking
     public static double INDEXER_FEED_SLOW_RPM = 567.0;    // shooting while the flywheel recovers (proportional feed)
     // Control: power = kS + kV * targetRPM + kP * (targetRPM - RPM)   (at 12 V, scaled for the battery)
@@ -112,7 +112,7 @@ public final class RoboConstants {
     public static final DcMotorSimple.Direction FLYWHEEL_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
     public static final int FLYWHEEL_TPR = 28;            // bare motor encoder, ticks per motor rev
     public static double FLYWHEEL_GEAR_RATIO    = 1.0;    // motor revs per wheel rev. JoJa: 1:1
-    public static double FLYWHEEL_TARGET_RPM    = 3255; // wheel RPM (set by team 2026-10-24)
+    public static double FLYWHEEL_TARGET_RPM    = 3260; // wheel RPM (set by team 2026-10-24)
     // ===== JoJa Tele: target RPM by distance to the target point (2026-11-18) =====
     // Distance = robot to the target the aim picks (target 1 or 2 by robot x, see AIM_). The RPM is a straight line
     // between the 4 points below (closer than point 1 = point 1's RPM, farther than point 4 = point 4's RPM).
@@ -120,10 +120,6 @@ public final class RoboConstants {
     // TO TUNE: drive to a spot, read "Distance to target" on the Driver Hub, use D-pad until it scores, then write
     // that distance + RPM into one point. Distances must go up from 1 to 4. ALL 4 START AT 3255 = no change yet.
     public static boolean RPM_BY_DISTANCE = true;
-    public static double RPM_DIST1_IN = 24.0,  RPM_AT_DIST1 = 3255;
-    public static double RPM_DIST2_IN = 45.0,  RPM_AT_DIST2 = 3255; // MEASURED 2026-11-18: 3255 scores from ~45 in
-    public static double RPM_DIST3_IN = 72.0,  RPM_AT_DIST3 = 3255;
-    public static double RPM_DIST4_IN = 96.0,  RPM_AT_DIST4 = 3255;
     // Panels graph zoom (JoJa Tele graph()): the y-axis shows TARGET +/- this many RPM. Anything outside is drawn
     // flat on the edge. Bigger = see more, smaller = see small wiggles. Live-tunable in Panels.
     public static double GRAPH_RPM_WINDOW = 75.0; // 2026-11-04: was 150, zoomed in more
@@ -175,7 +171,7 @@ public final class RoboConstants {
     // MASTER SWITCH (2026-11-05): false = NO feed gate. Indexer + intake feed at full speed the whole time the stopper
     // is open, no waiting for spin-up, no slowing during dips (like before the gate existed). Fastest balls/sec.
     // true = everything below (spin-up wait + proportional feed). Live-tunable in Panels.
-    public static boolean FLYWHEEL_FEED_GATE_ENABLED = false;
+    public static boolean FLYWHEEL_FEED_GATE_ENABLED = true; // 2026-12-02: on, so every ball hits the same wheel speed
     // Feed gate (2026-11-03): a POLLEN hitting both wheels took them to ~2800, and the next ball came in before they
     // recovered. Now the indexer PAUSES while either side is more than FEED_PAUSE below target, and feeds again once
     // both are back within FEED_RESUME. Each ball leaves at ~target speed, and the dips can't stack up.
@@ -270,10 +266,10 @@ public final class RoboConstants {
     // 2026-11-20: auto heading = A or B (M1 / M2 paddles), zeroing = Y. Buttons are in JoJaTeleOp.
     public static double AIM_TARGET1_ZONE_X = -50.0;
     public static double AIM_TARGET2_ZONE_X = -70.0;
-    public static double AIM_TARGET1_X = -45.5;
-    public static double AIM_TARGET1_Y = 54.0;
+    public static double AIM_TARGET1_X = -50;
+    public static double AIM_TARGET1_Y = 55.0;
     public static double AIM_TARGET2_X = -80.0;
-    public static double AIM_TARGET2_Y = 54.0;
+    public static double AIM_TARGET2_Y = 55.0;
     // The shooter is on the back: true = the robot's BACK points at the target (front heading = theta + 180).
     // Robot aims exactly the wrong way round? flip this.
     public static boolean AIM_SHOOTER_ON_BACK = true;
@@ -284,7 +280,7 @@ public final class RoboConstants {
     public static double AIM_TOLERANCE_DEG = 1.5;  // this close = AIMED, stop turning
     public static double AIM_CANCEL_STICK = 0.2;   // right stick moved more than this = you take over turning
 
-    // ====== Turret (2026-11-30, JoJa Turret Test only so far) ======
+    // ====== Turret (JoJa Tele: subsystems/Turret. Also JoJa Turret Test) ======
     // REV Smart Robot Servo, CONTINUOUS mode (config type: Continuous Rotation Servo), Expansion Hub servo port 5, 1:1 to the turret
     public static final String TURRET_SERVO_NAME = "turret";
     // REV Through Bore (A/B) on the turret, in CONTROL HUB encoder port 3: READ through the motor on CH M3 = "indexer"
@@ -294,17 +290,33 @@ public final class RoboConstants {
     // Measure these with JoJa Turret Test. + angle = left (counterclockwise from above)
     public static double TURRET_ENCODER_SIGN = 1.0;       // 1 or -1
     public static double TURRET_SERVO_SIGN   = 1.0;       // 1 or -1
-    public static double TURRET_LEFT_LIMIT_DEG  = 0.0;    // + number. 0 = not measured
-    public static double TURRET_RIGHT_LIMIT_DEG = 0.0;    // - number. 0 = not measured
-    public static double TURRET_LIMIT_MARGIN_DEG = 3.0;   // stay this far inside the limits
-    public static boolean TURRET_ZERO_FACES_BACK = true;  // turret 0 deg points to the robot's back
+    // Wire limits as REAL angles (270 = start, left = up). MEASURE THESE. The turret never aims past them: it unwinds
+    // and goes the other way. Less than 360 between them = some directions can't be reached.
+    public static double TURRET_MIN_DEG = 60.0;           // farthest RIGHT (guess: 210 deg right of the start)
+    public static double TURRET_MAX_DEG = 420.0;          // farthest LEFT  (guess). Under 450 = the front (90) is always reached by turning RIGHT
+    public static double TURRET_START_FACES_DEG = 180.0;  // at the start angle (270) the turret points to the robot's: 180 = back
+    // Aim only with the robot heading in A (100-260) or B (280-350), otherwise the turret goes to TURRET_PARK_DEG
+    public static double TURRET_CASE_A_MIN = 100.0, TURRET_CASE_A_MAX = 260.0;
+    public static double TURRET_CASE_B_MIN = 280.0, TURRET_CASE_B_MAX = 350.0;
+    public static double TURRET_CASE_EDGE_DEG = 3.0;
+    public static double TURRET_PARK_DEG = 270.0;         // real angle: the start position (back)
+    public static double AUTO_TURRET_DEG = 270.0;         // autos hold the turret here (270 = back: the paths need it)
+    public static double TURRET_NUDGE_DEG_S = 15.0;       // JoJa Tele before Y: D-pad left / right turn speed
+    public static double TURRET_MAX_POWER = 1.0;          // JoJa Tele: fastest it turns (2026-12-02: was 0.3)
+    // Turn with the robot (2026-12-02): when the robot turns, the turret turns back at the same rate right away
+    // instead of waiting to fall behind. TURRET_FULL_SPEED_DEG_S = how fast the turret turns at power 1.0.
+    // Turret lags behind when the robot turns? lower FULL_SPEED. Turret overshoots the other way? raise it. 0 GAIN = off.
+    public static double TURRET_TURN_FF_GAIN = 1.0;
+    public static double TURRET_FULL_SPEED_DEG_S = 400.0;
     public static double TURRET_X_OFFSET_IN = 0.0;        // turret center from robot center: + = forward
     public static double TURRET_Y_OFFSET_IN = 0.0;        // + = left
-    public static double TURRET_TEST_POWER      = 0.3;    // D-pad speed, and the fastest A goes
+    public static double TURRET_TEST_POWER      = 0.3;    // fastest A / D-pad goes
     public static double TURRET_TEST_SLOW_POWER = 0.12;   // LB / RB speed
-    public static double TURRET_KP        = 0.01;         // A: power per degree from 0. Overshoots? lower it
-    public static double TURRET_MIN_POWER = 0.08;         // A: smallest power. Stops short? raise it. Wobbles? lower it
-    public static double TURRET_TOLERANCE_DEG = 2.0;      // this close = at 0
+    public static double TURRET_KP        = 0.03;         // power per degree from the target. Overshoots? lower it (2026-12-02: was 0.01)
+    public static double TURRET_MIN_POWER = 0.08;         // smallest power. Stops short? raise it. Wobbles? lower it
+    public static double TURRET_TOLERANCE_DEG = 1.0;      // this close = there (was 2.0)
+    public static double TURRET_START_DEG     = 270.0;    // REAL angle it is placed at before the match (mark / pin). Shown as 90 (special case)
+    public static double TURRET_STEP_DEG      = 5.0;      // JoJa Turret Test: D-pad left / right, per press
 
     // ====== Battery / voltage compensation (2026-11-09, utils/Battery) ======
     // Intake + indexer + drive powers are scaled by NOMINAL / battery, so they run the same speed as the battery drains.

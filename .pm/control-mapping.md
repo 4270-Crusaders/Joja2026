@@ -13,7 +13,10 @@ Shooting is **manual**: the driver spins up and opens the stopper whenever they 
 | Right stick X | Turn | Drivetrain | `MANUAL` |
 | Right trigger (hold, > 0.3) | Spin flywheel + indexer | Flywheel, Indexer | Per-side PIDF (boost) to `FLYWHEEL_TARGET_RPM`. Indexer `FEEDING` if stopper open, `INTAKING` if closed. Intake NOT run. Keeps going 0.5 s after release |
 | Right bumper / R1 (press) | Toggle stopper | Stopper | `CLOSED` ↔ `OPEN`. Starts `CLOSED`. Indexer + intake feed once it is fully open. 2026-11-18: back on R1 (was Y), no auto shoot |
-| A or B (HOLD) = M1 / M2 back paddles | Auto aim while held | Drivetrain (turn) | theta = atan2(target y - robot y, target x - robot x); back shooter points at `AIM_TARGET1` (-42.88, 55) when robot x > -50, `AIM_TARGET2` (-80, 55) when x < -70 (in between: keeps the last target, or the nearer one when just turned on). PD turn; left stick still drives. Release = off; right stick > `AIM_CANCEL_STICK` while holding = you turn. 2026-11-22: hold (was a toggle) |
+| (automatic) | Turret aims at target | Turret | 2026-12-01: replaces A / B robot aim. By zone (robot x) and robot heading: 100-260 or 280-350 = aim, otherwise turret goes to 270 |
+| D-pad left / right (HOLD, before Y) | Straighten the turret | Turret | Turns it slowly (TURRET_NUDGE_DEG_S) until it points exactly to the back |
+| Y (press) | Zero | Odometry, Turret | Position = A pose, turret = 270 (back); the turret starts aiming |
+| D-pad left (press, after Y) | Turret on / off | Turret | Also restarts it after a safety stop. D-pad right does nothing after Y |
 | Y (press) | Set position to (0,0) | Odometry | Pose = `A_X, A_Y, A_HEADING_DEG`. 2026-11-20: was A |
 | Left trigger (hold, > 0.3) | Intake / feed | Intake, Indexer, Stopper | Flywheel off: press → stopper `CLOSED`, Intake + Indexer `INTAKING`. Flywheel on + stopper open: Indexer `FEEDING` (shoots), stopper not touched |
 | X (hold) | Outtake (reverse) | Intake, Indexer | Intake `REVERSING`, Indexer `REVERSING` (stopper unchanged). 2026-11-11: was B |
@@ -27,7 +30,7 @@ Shooting is **manual**: the driver spins up and opens the stopper whenever they 
 
 **Target RPM by distance (2026-11-18, `RPM_BY_DISTANCE`):** every loop the target RPM comes from the distance to the target the aim picks (target 1 / 2 by robot x), straight line between the 4 `RPM_DIST`/`RPM_AT_DIST` points in RoboConstants. All 4 start at 3255 until the team tunes them.
 
-Unused: D-pad left / right, stick buttons, back, start. (Match loader zero offset is set in JoJa Hardware Test, not here.)
+Unused: A, B (M1 / M2), stick buttons, back, start. (Match loader zero offset is set in JoJa Hardware Test, not here.)
 
 ### Init only (Autonomous OpModes)
 
