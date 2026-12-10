@@ -22,6 +22,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.MatchLoader;
 import org.firstinspires.ftc.teamcode.subsystems.Stopper;
+import org.firstinspires.ftc.teamcode.subsystems.Blocker;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.utils.Battery;
 import org.firstinspires.ftc.teamcode.utils.CurrentMonitor;
@@ -45,6 +46,7 @@ public class JoJaTeleOp extends OpMode {
     private Intake intake;
     private Indexer indexer;
     private Stopper stopper;
+    private Blocker blocker; // B: up / down (starts DOWN)
     private Flywheel flywheel;
     private MatchLoader matchLoader;
     // Pedro (Pinpoint) position on the Pedro field. In TeleOp it only reads the position (never drives the motors).
@@ -87,6 +89,7 @@ public class JoJaTeleOp extends OpMode {
         intake = new Intake(hardwareMap, RoboConstants.INTAKE_MOTOR_NAME, tele);
         indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele);
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele);
+        blocker = new Blocker(hardwareMap, tele); // starts DOWN
         flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);
         matchLoader = new MatchLoader(hardwareMap, RoboConstants.MATCH_LOADER_SERVO_NAME, tele);
         turret = new Turret(hardwareMap, tele);
@@ -188,7 +191,10 @@ public class JoJaTeleOp extends OpMode {
             zeroed = true;
         }
 
-        // Outtake (reverse intake + indexer): hold X (2026-11-11: was B; B now does nothing)
+        // Blockers: B = up / down (2026-12-10). They start DOWN.
+        if (driverOp.wasJustPressed(GamepadKeys.Button.B)) blocker.toggle();
+
+        // Outtake (reverse intake + indexer): hold X (2026-11-11: was B)
         boolean reverseHeld = driverOp.getButton(GamepadKeys.Button.X);
         boolean spinHeld = driverOp.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > TRIGGER_THRESHOLD;
         boolean intakeHeld = driverOp.getTrigger(GamepadKeys.Trigger.LEFT_TRIGGER) > TRIGGER_THRESHOLD;
@@ -273,6 +279,7 @@ public class JoJaTeleOp extends OpMode {
         indexer.periodic();
         stopper.periodic();
         matchLoader.periodic();
+        blocker.periodic();
         amps.update();
 
         if (!LoopTimer.telemetryNow()) return; // telemetry is slow: only every TELEMETRY_PERIOD_MS
@@ -282,6 +289,7 @@ public class JoJaTeleOp extends OpMode {
         tele.addData("Target RPM (D-pad up/down)", "%.0f  (%s %+.0f)", RoboConstants.FLYWHEEL_TARGET_RPM,
                 RoboConstants.RPM_BY_DISTANCE ? "by distance" : "fixed", rpmOffset);
         tele.addData("Distance to target", "%.1f in  (target %d)", aimDist, aimTarget);
+        tele.addData("Blocker (B)", blocker.isUp() ? "UP" : "DOWN");
         tele.addData("Stopper (R1)", !stopper.isOpen() ? "CLOSED" : stopper.isFullyOpen() ? "OPEN" : "OPENING");
         Pose pose = follower.pose();
         if (!zeroed) tele.addLine("TURRET NOT AIMING YET: D-pad L/R = straighten it, then Y at the zero spot");

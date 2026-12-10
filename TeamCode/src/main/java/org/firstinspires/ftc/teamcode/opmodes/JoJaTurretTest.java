@@ -29,7 +29,7 @@ public class JoJaTurretTest extends OpMode {
     private TelemetryManager panels;
     private Telemetry tele;
     private CRServoImplEx servo;
-    private DcMotorEx encoder; // the indexer motor (CH M3): only its encoder port is read, it never gets power
+    private DcMotorEx encoder; // the leftFront motor (CH M1): only its encoder port is read, it never gets power
     private final ElapsedTime goTimer = new ElapsedTime();
     private int zeroTicks = 0;
     private int lastTicks = 0, totalTicks = 0; // total rotated: left and right both add up
@@ -47,7 +47,7 @@ public class JoJaTurretTest extends OpMode {
         panels = PanelsTelemetry.INSTANCE.getTelemetry();
         tele = PanelsTelemetry.INSTANCE.getFtcTelemetry();
         encoder = hardwareMap.get(DcMotorEx.class, RoboConstants.TURRET_ENCODER_MOTOR_NAME);
-        encoder.setDirection(RoboConstants.INDEXER_DIRECTION);
+        encoder.setDirection(RoboConstants.DRIVE_LEFT_FRONT_DIRECTION); // same as the drivetrain sets it, so the sign matches Tele
         servo = hardwareMap.get(CRServoImplEx.class, RoboConstants.TURRET_SERVO_NAME);
         servo.setPwmRange(new PwmControl.PwmRange(500, 2500)); // REV Smart Robot Servo: 1500 us = stop
         tele.addLine("JoJa Turret Test. Line the turret up (mark / pin, then take the pin out), then press Play.");

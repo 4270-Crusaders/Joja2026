@@ -37,7 +37,7 @@ public final class RoboConstants {
     public static double INTAKE_REVERSE_POWER = -1.0;
     // JoJa Tele: intake power while shooting (flywheel on + stopper open) without the left trigger.
     // Keeps balls moving up to the indexer. Used for ALL shooting, left trigger held or not. (2026-11-04: 0.5 -> 0.7)
-    public static double INTAKE_SHOOT_POWER   = 0.7;
+    public static double INTAKE_SHOOT_POWER   = 1.0;
     // Proportional feed (2026-11-05): while a flywheel side recovers from a ball, the intake backs off toward this
     // (more battery for the flywheel). Feed scale 1 = INTAKE_SHOOT_POWER, 0 = this. See FLYWHEEL_FEED_FULL/MIN_RPM.
     public static double INTAKE_SHOOT_MIN_POWER = 0.4;
@@ -58,27 +58,28 @@ public final class RoboConstants {
     // How fast the indexer power may RISE, in power per second (5 = 0 to full in 0.2 s). Cuts the start-up current
     // spike that browns out the hub. Slowing down / stopping is always instant. Still browning out? Lower it.
     public static double INDEXER_RAMP_PER_SEC = 20.0; // 2026-11-05: 5 -> 20 (0 to full in 0.05 s) for max feed speed. Brownouts? Back to 5.
-    public static double INDEXER_FEED_VOLTS    = 6.0;   // shooting: ~6 V to the motor, any battery level (raised from 5 V, 2026-10-24)
+    public static double INDEXER_FEED_VOLTS    = 12.0;   // shooting: ~6 V to the motor, any battery level (raised from 5 V, 2026-10-24)
     public static double INDEXER_REVERSE_POWER = -1.0;
 
     // ----- Indexer target RPM (2026-11-17) -----
-    // ENCODER WIRING: the indexer's encoder cable is in EXPANSION HUB encoder port 3. An encoder port belongs to the
-    // motor port with the same number, so it's READ through the motor on EH M3 = "intake" (the intake has no encoder
-    // of its own). If the intake motor or this cable ever moves, change INDEXER_ENCODER_MOTOR_NAME to match.
-    public static final String INDEXER_ENCODER_MOTOR_NAME = "intake";
+    // ENCODER WIRING (2026-12-09 rebuild): the indexer's encoder cable is in CONTROL HUB encoder port 3, the same
+    // number as its motor port (CH M3), so it's read through the indexer motor itself. (EXPANSION HUB encoder port 3
+    // is now the intake motor's own encoder; nothing reads it yet.) If the cable ever moves, change this to match:
+    // an encoder port is read through the motor on the port with the same number.
+    public static final String INDEXER_ENCODER_MOTOR_NAME = INDEXER_MOTOR_NAME;
     // 5203 motor with a 3.7:1 gearbox (~1621.6 RPM): 28 counts per motor turn x 3.7 = 103.6 counts per output turn
     public static double INDEXER_TPR = 28.0 * 3.7;
     public static double INDEXER_GEAR_RATIO = 1.0;          // motor turns per roller turn (1 = roller on the motor)
     // true = hold these RPMs (feedforward + P, battery compensated). false = the old fixed powers above.
     public static boolean INDEXER_VELOCITY_ENABLED = true;
     // Same speeds as the old powers: 1620 RPM x 0.9 / 0.5 / 0.35
-    public static double INDEXER_FEED_RPM      = 1000.0;   // shooting
-    public static double INDEXER_INTAKE_RPM    = 810.0;    // intaking
+    public static double INDEXER_FEED_RPM      = 6000.0;   // shooting
+    public static double INDEXER_INTAKE_RPM    = 4000.0;    // intaking
     public static double INDEXER_FEED_SLOW_RPM = 567.0;    // shooting while the flywheel recovers (proportional feed)
     // Control: power = kS + kV * targetRPM + kP * (targetRPM - RPM)   (at 12 V, scaled for the battery)
-    public static double INDEXER_kS = 0.1582;      // powecqqqqqqqo start turning
-    public static double INDEXER_kV = 0.0006524;  // power per RPM (1 / 1620: full power ~ full speed)
-    public static double INDEXER_kP = 0.00046;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
+    public static double INDEXER_kS = 0.1172;      // powecqqqqqqqo start turning
+    public static double INDEXER_kV = 0.0006866;  // power per RPM (1 / 1620: full power ~ full speed)
+    public static double INDEXER_kP = 0.00033;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
     public static double INDEXER_NOMINAL_VOLTAGE = 12.0;
     // 2026-11-20: balls stacked against the CLOSED stopper slow the roller, and the RPM control then pushed up to
     // full power: enough to force the stopper open (Flower intaking). So while INTAKING:
@@ -97,8 +98,8 @@ public final class RoboConstants {
     // Servo positions are absolute angles: 0.0 and 1.0 are the two ends of its 300 deg travel. Never negative.
     public static final Servo.Direction STOPPER_DIRECTION = Servo.Direction.FORWARD;
     // goBILDA speed servo: 0.0-1.0 spans ~270 deg on the SDK's default 600-2400us signal, so 90 deg = 0.333
-    public static double STOPPER_CLOSED_POS = 0.25;  // intaking / holding balls (set by team 2026-10-24)
-    public static double STOPPER_OPEN_POS   = 0.05;  // shooting (set by team 2026-10-24)
+    public static double STOPPER_CLOSED_POS = 1.00;  // intaking / holding balls (set by team 2026-10-24)
+    public static double STOPPER_OPEN_POS   = 0.79;  // shooting (set by team 2026-10-24)
     // How long the stopper takes to swing fully open (0.25 -> 0.05 = ~54 deg on a speed servo). The indexer +
     // intake start only after this (2026-11-17). First ball still clips the stopper? Raise it. Feels slow? Lower it.
     public static double STOPPER_OPEN_TIME_S = 0.25;
@@ -198,19 +199,19 @@ public final class RoboConstants {
     // If it still oscillates: lower kP. If it settles below target too slowly: raise kI a little.
     // 2026-11-02: kP 0.00015 / kI 0.0003 were too weak to hold the speed (it sagged ~500 RPM). Doubled both.
     // Shaking fast around target (+/-100 every few tenths of a second)? Lower kP. Slow drift below target? Raise kI.
-    public static double FLYWHEEL_LEFT_kP  = 0.0001015;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kI  = 0.0010514;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kP  = 0.0003372;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kI  = 0.0009824;  // SysId 2026-11-05
     public static double FLYWHEEL_LEFT_kD  = 0.0;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kV  = 0.0001943;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kS  = 0.2037;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kA  = 0.0000188;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kV  = 0.0001806;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kS  = 0.1672;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kA  = 0.0000620;  // SysId 2026-11-05
 
-    public static double FLYWHEEL_RIGHT_kP = 0.0000907;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kI = 0.0009175;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kP = 0.0002883;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kI = 0.0009335;  // SysId 2026-11-05
     public static double FLYWHEEL_RIGHT_kD = 0.0;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kV = 0.0001672;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kS = 0.2165;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kA = 0.0000165;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kV = 0.0001770;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kS = 0.1511;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kA = 0.0000546;  // SysId 2026-11-05
 
     // Smoothing for the measured acceleration, in SECONDS (2026-11-05: was a per-loop 0.3, which changed with the
     // loop speed). Encoder velocity is noisy; this filters out the noise. Bigger = smoother but reacts later.
@@ -219,9 +220,12 @@ public final class RoboConstants {
 
     // ===== Match Loader =====
     // Expansion Hub servo port 0, goBILDA positional servo7i
-    public static final String MATCH_LOADER_SERVO_NAME = "matchLoader";
+    public static final String MATCH_LOADER_SERVO_NAME = "matchLoader";   // RIGHT match loader, EH servo 0 (the original one)
+    // 2026-12-09: second (LEFT) match loader, CH servo 2. Only JoJa Match Loader Test uses it so far: Tele / autos
+    // still move only the right one until its UP / MIDDLE / DOWN positions are measured.
+    public static final String MATCH_LOADER_LEFT_SERVO_NAME = "leftMatchLoader";
     public static double MATCH_LOADER_DOWN_POS = 0.264; // deployed down (JoJa Match Loader Test, 2026-11-09)
-    public static double MATCH_LOADER_UP_POS   = 0.594; // closed / up (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_UP_POS   = 0.625; // closed / up (JoJa Match Loader Test, 2026-11-09)
     public static double MATCH_LOADER_MIDDLE_POS = 0.524; // pollen-only gap, no nectar (JoJa Match Loader Test, 2026-11-09)
     // Trim added to ALL three positions (fixes a servo horn screwed on at the wrong angle).
     // Adjust live in JoJa Tele with the D-pad, then copy the value shown on the Driver Hub here.
@@ -283,9 +287,9 @@ public final class RoboConstants {
     // ====== Turret (rewritten 2026-12-09, JoJa Tele: subsystems/Turret. Also JoJa Turret Test) ======
     // REV Smart Robot Servo, CONTINUOUS mode (config type: Continuous Rotation Servo), Expansion Hub servo port 5, 1:1 to the turret
     public static final String TURRET_SERVO_NAME = "turret";
-    // REV Through Bore (A/B) on the turret, in CONTROL HUB encoder port 3: READ through the motor on CH M3 = "indexer"
-    // (the indexer's own encoder cable is in EH 3, so CH 3 is free)
-    public static final String TURRET_ENCODER_MOTOR_NAME = INDEXER_MOTOR_NAME;
+    // REV Through Bore (A/B) on the turret, in CONTROL HUB encoder port 1 (2026-12-09, was 3): READ through the motor on
+    // CH M1 = "leftFront" (the drive motors have no encoders of their own; the code never reads them)
+    public static final String TURRET_ENCODER_MOTOR_NAME = DRIVE_LEFT_FRONT_NAME;
     public static double TURRET_TICKS_PER_REV   = 8192.0; // REV Through Bore
     // + angle = left (counterclockwise from above). Check with JoJa Turret Test.
     public static double TURRET_ENCODER_SIGN = 1.0;       // 1 or -1
@@ -301,6 +305,22 @@ public final class RoboConstants {
     public static double TURRET_MIN_POWER = 0.08;         // smallest power. Stops short? raise it. Wobbles? lower it
     public static double TURRET_TOLERANCE_DEG = 1.0;      // this close = there
     public static double TURRET_STEP_DEG      = 5.0;      // D-pad left / right, per press
+
+    // ====== Blockers (2026-12-09) ======
+    // Go UP to block defense from other robots (subsystems/Blocker). Tele-A: B = up / down. Autos: not used.
+    public static final String BLOCKER_LEFT_SERVO_NAME  = "leftBlocker";   // CH servo 1
+    public static final String BLOCKER_RIGHT_SERVO_NAME = "rightBlocker";  // EH servo 2
+    // Right one is mounted mirrored: REVERSE makes the same position number move both blockers the same way.
+    public static final Servo.Direction BLOCKER_LEFT_DIRECTION  = Servo.Direction.FORWARD;
+    public static final Servo.Direction BLOCKER_RIGHT_DIRECTION = Servo.Direction.REVERSE;
+    // Each blocker has its own UP / DOWN (JoJa Blocker Test). UP not measured yet.
+    public static double LEFT_BLOCKER_DOWN_POS = 0.46;  // stowed
+    public static double RIGHT_BlOCKER_DOWN_POS = 0.49;
+    public static double LEFT_BLOCKER_UP_POS   = 0.0;  // blocking
+    public static double RIGHT_BLOCKER_UP_POS = 0.0;
+    // How fast they move, in servo position per second (0.5 = 0.46 of travel in ~0.9 s). Lower = slower.
+    // 0 = full servo speed (no slowing).
+    public static double BLOCKER_SPEED_PER_S = 0.85;
 
     // ====== Battery / voltage compensation (2026-11-09, utils/Battery) ======
     // Intake + indexer + drive powers are scaled by NOMINAL / battery, so they run the same speed as the battery drains.
