@@ -13,10 +13,9 @@ Shooting is **manual**: the driver spins up and opens the stopper whenever they 
 | Right stick X | Turn | Drivetrain | `MANUAL` |
 | Right trigger (hold, > 0.3) | Spin flywheel + indexer | Flywheel, Indexer | Per-side PIDF (boost) to `FLYWHEEL_TARGET_RPM`. Indexer `FEEDING` if stopper open, `INTAKING` if closed. Intake NOT run. Keeps going 0.5 s after release |
 | Right bumper / R1 (press) | Toggle stopper | Stopper | `CLOSED` ↔ `OPEN`. Starts `CLOSED`. Indexer + intake feed once it is fully open. 2026-11-18: back on R1 (was Y), no auto shoot |
-| (automatic) | Turret aims at target | Turret | 2026-12-01: replaces A / B robot aim. By zone (robot x) and robot heading: 100-260 or 280-350 = aim, otherwise turret goes to 270 |
-| D-pad left / right (HOLD, before Y) | Straighten the turret | Turret | Turns it slowly (TURRET_NUDGE_DEG_S) until it points exactly to the back |
-| Y (press) | Zero | Odometry, Turret | Position = A pose, turret = 270 (back); the turret starts aiming |
-| D-pad left (press, after Y) | Turret on / off | Turret | Also restarts it after a safety stop. D-pad right does nothing after Y |
+| (automatic, after Y) | Turret aims at target | Turret | 2026-12-09: always aims (no heading cases, no error bound). angle = (atan2(target y - y, target x - x) - heading - TURRET_ZERO_FACES_DEG) mod 360. Target 1 / 2 by robot x zone |
+| D-pad left / right (HOLD, before Y) | Straighten the turret | Turret | Turns it slowly (TURRET_NUDGE_DEG_S). Turret angle is 0 at Play |
+| Y (press) | Zero | Odometry, Turret | Position = A pose, turret angle = 0 here; the turret starts aiming |
 | Y (press) | Set position to (0,0) | Odometry | Pose = `A_X, A_Y, A_HEADING_DEG`. 2026-11-20: was A |
 | Left trigger (hold, > 0.3) | Intake / feed | Intake, Indexer, Stopper | Flywheel off: press → stopper `CLOSED`, Intake + Indexer `INTAKING`. Flywheel on + stopper open: Indexer `FEEDING` (shoots), stopper not touched |
 | X (hold) | Outtake (reverse) | Intake, Indexer | Intake `REVERSING`, Indexer `REVERSING` (stopper unchanged). 2026-11-11: was B |

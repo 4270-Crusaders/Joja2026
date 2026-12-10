@@ -14,12 +14,12 @@ import org.firstinspires.ftc.teamcode.RoboConstants;
 
 /**
  * Turret test (2026-11-30): REV Smart Robot Servo in CONTINUOUS mode. The servo only gets a speed, so the angle
- * comes from the encoder. Where the turret is when you press Play = real 270 (TURRET_START_DEG, back), shown as 90. The wheels never drive.
+ * comes from the encoder. Where the turret is when you press Play = 0 deg. The wheels never drive.
  *
  * Shown angle: right = down to 0, left = up to 180. Past 180 it starts again from 0 (182 -> 2), below 0 it starts
  * again from 180 (-3 -> 177). The motor control uses the REAL angle (no jump), so it never spins around at 0 / 180.
  *
- *   A = go back to the start (real 270)              D-pad left / right = turn 5 deg left / right (per press)
+ *   A = go back to 0                             D-pad left / right = turn 5 deg left / right (per press)
  *   hold LB / RB = turn left / right slowly          B = STOP
  *
  * NO LIMITS: it can turn forever. Watch the wires.
@@ -36,7 +36,7 @@ public class JoJaTurretTest extends OpMode {
     private int moveStartTicks = 0;            // where the latest move started (a move ends after 0.5 s standing still)
     private final ElapsedTime stillTimer = new ElapsedTime();
     private boolean going = false; // driving itself to target
-    private double target = RoboConstants.TURRET_START_DEG; // real angle, deg, + = left
+    private double target = 0.0; // real angle, deg, + = left
     private double goStart = 0;    // how far from the target it was when the move started
     private final ElapsedTime atTargetTimer = new ElapsedTime();
     private String last = "-";
@@ -50,7 +50,7 @@ public class JoJaTurretTest extends OpMode {
         encoder.setDirection(RoboConstants.INDEXER_DIRECTION);
         servo = hardwareMap.get(CRServoImplEx.class, RoboConstants.TURRET_SERVO_NAME);
         servo.setPwmRange(new PwmControl.PwmRange(500, 2500)); // REV Smart Robot Servo: 1500 us = stop
-        tele.addLine("JoJa Turret Test. Line the turret up at the BACK (real 270, mark / pin, then take the pin out), then press Play.");
+        tele.addLine("JoJa Turret Test. Line the turret up (mark / pin, then take the pin out), then press Play.");
         panels.update(telemetry);
     }
 
@@ -70,12 +70,12 @@ public class JoJaTurretTest extends OpMode {
             lastTicks = ticks;
         }
         double moved = RoboConstants.TURRET_ENCODER_SIGN * (lastTicks - moveStartTicks) * 360.0 / RoboConstants.TURRET_TICKS_PER_REV;
-        double angle = RoboConstants.TURRET_START_DEG + RoboConstants.TURRET_ENCODER_SIGN * ticks * 360.0 / RoboConstants.TURRET_TICKS_PER_REV; // + = left
+        double angle = RoboConstants.TURRET_ENCODER_SIGN * ticks * 360.0 / RoboConstants.TURRET_TICKS_PER_REV; // + = left
 
         // Not driving itself and it moved (LB / RB, by hand): the next 5 deg counts from where it really is
         if (!going && Math.abs(angle - target) > 3) target = angle;
         double step = RoboConstants.TURRET_STEP_DEG;
-        if (gamepad1.a && !pA) goTo(RoboConstants.TURRET_START_DEG, angle);
+        if (gamepad1.a && !pA) goTo(0.0, angle);
         if (gamepad1.dpad_left && !pLeft) goTo(target + step, angle);
         if (gamepad1.dpad_right && !pRight) goTo(target - step, angle);
         pA = gamepad1.a; pLeft = gamepad1.dpad_left; pRight = gamepad1.dpad_right;
@@ -88,19 +88,19 @@ public class JoJaTurretTest extends OpMode {
         if (!going && Math.abs(power) > 0) target = angle;
         servo.setPower(RoboConstants.TURRET_SERVO_SIGN * power);
 
-        tele.addData("Turret angle (0 - 180)", String.format("%.1f deg", wrap180(angle)));
+        tele.addData("Turret real angle (mod 360)", String.format("%.1f deg", ((angle % 360) + 360) % 360));
         tele.addData("Real angle (no wrap)", String.format("%.1f deg", angle));
         tele.addData("Target angle", String.format("%.1f deg", wrap180(target)));
         tele.addData("ANGLE MOVED (last move)", String.format("%.1f deg %s", Math.abs(moved),
                 moved > 0 ? "LEFT" : moved < 0 ? "RIGHT" : ""));
-        tele.addData("Rotations (+ = left)", String.format("%.2f turns", (angle - RoboConstants.TURRET_START_DEG) / 360.0));
+        tele.addData("Rotations (+ = left)", String.format("%.2f turns", angle / 360.0));
         tele.addData("Total rotated (left + right)", String.format("%.1f deg = %.2f turns",
                 totalTicks * 360.0 / RoboConstants.TURRET_TICKS_PER_REV, totalTicks / RoboConstants.TURRET_TICKS_PER_REV));
         tele.addData("Encoder ticks (90 deg = 2048)", ticks);
         tele.addData("Servo power (+ = left)", String.format("%.2f", power));
         tele.addData("Last", last);
         tele.addLine("");
-        tele.addLine("A = go to start (270) | D-pad L/R = 5 deg | LB/RB = slow turn | B = STOP");
+        tele.addLine("A = go to 0 | D-pad L/R = 5 deg | LB/RB = slow turn | B = STOP");
         panels.update(telemetry);
     }
 

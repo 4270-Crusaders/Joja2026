@@ -280,43 +280,27 @@ public final class RoboConstants {
     public static double AIM_TOLERANCE_DEG = 1.5;  // this close = AIMED, stop turning
     public static double AIM_CANCEL_STICK = 0.2;   // right stick moved more than this = you take over turning
 
-    // ====== Turret (JoJa Tele: subsystems/Turret. Also JoJa Turret Test) ======
+    // ====== Turret (rewritten 2026-12-09, JoJa Tele: subsystems/Turret. Also JoJa Turret Test) ======
     // REV Smart Robot Servo, CONTINUOUS mode (config type: Continuous Rotation Servo), Expansion Hub servo port 5, 1:1 to the turret
     public static final String TURRET_SERVO_NAME = "turret";
     // REV Through Bore (A/B) on the turret, in CONTROL HUB encoder port 3: READ through the motor on CH M3 = "indexer"
     // (the indexer's own encoder cable is in EH 3, so CH 3 is free)
     public static final String TURRET_ENCODER_MOTOR_NAME = INDEXER_MOTOR_NAME;
     public static double TURRET_TICKS_PER_REV   = 8192.0; // REV Through Bore
-    // Measure these with JoJa Turret Test. + angle = left (counterclockwise from above)
+    // + angle = left (counterclockwise from above). Check with JoJa Turret Test.
     public static double TURRET_ENCODER_SIGN = 1.0;       // 1 or -1
     public static double TURRET_SERVO_SIGN   = 1.0;       // 1 or -1
-    // Wire limits as REAL angles (270 = start, left = up). MEASURE THESE. The turret never aims past them: it unwinds
-    // and goes the other way. Less than 360 between them = some directions can't be reached.
-    public static double TURRET_MIN_DEG = 60.0;           // farthest RIGHT (guess: 210 deg right of the start)
-    public static double TURRET_MAX_DEG = 420.0;          // farthest LEFT  (guess). Under 450 = the front (90) is always reached by turning RIGHT
-    public static double TURRET_START_FACES_DEG = 180.0;  // at the start angle (270) the turret points to the robot's: 180 = back
-    // Aim only with the robot heading in A (100-260) or B (280-350), otherwise the turret goes to TURRET_PARK_DEG
-    public static double TURRET_CASE_A_MIN = 100.0, TURRET_CASE_A_MAX = 260.0;
-    public static double TURRET_CASE_B_MIN = 280.0, TURRET_CASE_B_MAX = 350.0;
-    public static double TURRET_CASE_EDGE_DEG = 3.0;
-    public static double TURRET_PARK_DEG = 270.0;         // real angle: the start position (back)
-    public static double AUTO_TURRET_DEG = 270.0;         // autos hold the turret here (270 = back: the paths need it)
+    // Turret 0 deg (where it is at Play / at Y) points to the robot's: 180 = back, 0 = front
+    public static double TURRET_ZERO_FACES_DEG = 180.0;
+    public static double TURRET_KP        = 0.03;         // power per degree from the target. Overshoots / shakes? lower it
+    public static double TURRET_MAX_POWER = 1.0;          // fastest it turns
     public static double TURRET_NUDGE_DEG_S = 15.0;       // JoJa Tele before Y: D-pad left / right turn speed
-    public static double TURRET_MAX_POWER = 1.0;          // JoJa Tele: fastest it turns (2026-12-02: was 0.3)
-    // Turn with the robot (2026-12-02): when the robot turns, the turret turns back at the same rate right away
-    // instead of waiting to fall behind. TURRET_FULL_SPEED_DEG_S = how fast the turret turns at power 1.0.
-    // Turret lags behind when the robot turns? lower FULL_SPEED. Turret overshoots the other way? raise it. 0 GAIN = off.
-    public static double TURRET_TURN_FF_GAIN = 1.0;
-    public static double TURRET_FULL_SPEED_DEG_S = 400.0;
-    public static double TURRET_X_OFFSET_IN = 0.0;        // turret center from robot center: + = forward
-    public static double TURRET_Y_OFFSET_IN = 0.0;        // + = left
+    // JoJa Turret Test only
     public static double TURRET_TEST_POWER      = 0.3;    // fastest A / D-pad goes
     public static double TURRET_TEST_SLOW_POWER = 0.12;   // LB / RB speed
-    public static double TURRET_KP        = 0.03;         // power per degree from the target. Overshoots? lower it (2026-12-02: was 0.01)
     public static double TURRET_MIN_POWER = 0.08;         // smallest power. Stops short? raise it. Wobbles? lower it
-    public static double TURRET_TOLERANCE_DEG = 1.0;      // this close = there (was 2.0)
-    public static double TURRET_START_DEG     = 270.0;    // REAL angle it is placed at before the match (mark / pin). Shown as 90 (special case)
-    public static double TURRET_STEP_DEG      = 5.0;      // JoJa Turret Test: D-pad left / right, per press
+    public static double TURRET_TOLERANCE_DEG = 1.0;      // this close = there
+    public static double TURRET_STEP_DEG      = 5.0;      // D-pad left / right, per press
 
     // ====== Battery / voltage compensation (2026-11-09, utils/Battery) ======
     // Intake + indexer + drive powers are scaled by NOMINAL / battery, so they run the same speed as the battery drains.

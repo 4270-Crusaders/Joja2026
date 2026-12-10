@@ -23,7 +23,6 @@ import org.firstinspires.ftc.teamcode.subsystems.Indexer;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.MatchLoader;
 import org.firstinspires.ftc.teamcode.subsystems.Stopper;
-import org.firstinspires.ftc.teamcode.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.utils.LoopTimer;
 
 import java.util.ArrayList;
@@ -102,7 +101,6 @@ public abstract class JoJaPedroAuto extends OpMode {
     protected Indexer indexer;
     protected Stopper stopper;
     protected MatchLoader matchLoader;
-    protected Turret turret; // held at AUTO_TURRET_DEG (270 = the robot's back) the whole auto
     protected AutoShoot autoShoot; // same automatic shooting as JoJa Tele (opens at target RPM, closes when empty)
     private List<LynxModule> hubs;
 
@@ -155,7 +153,6 @@ public abstract class JoJaPedroAuto extends OpMode {
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele);             // starts CLOSED
         matchLoader = new MatchLoader(hardwareMap, RoboConstants.MATCH_LOADER_SERVO_NAME, tele); // starts UP
         autoShoot = new AutoShoot(flywheel, stopper, tele);
-        turret = new Turret(hardwareMap, tele);
     }
 
     @Override
@@ -168,7 +165,6 @@ public abstract class JoJaPedroAuto extends OpMode {
         double frontDeg = ((Math.toDegrees(s.heading()) % 360) + 360) % 360;
         tele.addData("Robot FRONT (intake) faces", "%.0f deg%s", frontDeg,
                 SHOOTER_ON_BACK ? String.format("   (shooter faces %.0f deg)", (frontDeg + 180) % 360) : "");
-        tele.addLine("LINE THE TURRET UP AT THE BACK (270), pin OUT. It stays there.");
         tele.addLine("Keep the robot still until Play.");
         panels.update(telemetry);
     }
@@ -176,8 +172,6 @@ public abstract class JoJaPedroAuto extends OpMode {
     @Override
     public void start() {
         for (LynxModule hub : hubs) hub.clearBulkCache();
-        Turret.setStartHere(hardwareMap); // turret is at 270 (back) now; TeleOp keeps it
-        turret.resetCheck();
         // Paths are built here, after the alliance is picked
         Pose s = startPose();
         follower.setPose(s);
@@ -233,11 +227,9 @@ public abstract class JoJaPedroAuto extends OpMode {
         indexer.periodic();
         stopper.periodic();
         matchLoader.periodic();
-        turret.hold(RoboConstants.AUTO_TURRET_DEG);
 
         if (!LoopTimer.telemetryNow()) return;
         Pose p = follower.pose();
-        turret.telemetry();
         tele.addData("Alliance", blue ? "BLUE" : "RED");
         tele.addData("Step", stepIndex < steps.size()
                 ? (stepIndex + 1) + " / " + steps.size() + ": " + stepNames.get(stepIndex) : "DONE");
@@ -258,7 +250,6 @@ public abstract class JoJaPedroAuto extends OpMode {
     public void stop() {
         LoopTimer.release();
         follower.stop();
-        turret.stop();
         flywheel.stop();
         intake.setState(Intake.State.OFF);
         indexer.setState(Indexer.State.OFF);
@@ -526,8 +517,7 @@ public abstract class JoJaPedroAuto extends OpMode {
                 autoShoot.update(false, true); // fresh start (IDLE)
             }
             public boolean isDone() {
-                // The stopper doesn't open until the turret points to the back. Once it's open, it keeps shooting.
-                autoShoot.update(stopper.isOpen() || turret.isAt(RoboConstants.AUTO_TURRET_DEG), true);
+                autoShoot.update(true, true);
                 if (stopper.isOpen()) {
                     // feeding into the shooter (same as JoJa Tele while shooting)
                     indexer.setState(flywheel.hasReachedSpeed() ? Indexer.State.FEEDING : Indexer.State.OFF);
@@ -544,7 +534,7 @@ public abstract class JoJaPedroAuto extends OpMode {
                 boolean timeout = stepTimer.seconds() >= RoboConstants.AUTO_SHOOT_STEP_MAX_S;
                 if (!done && !timeout) return false;
                 lastShot = done ? autoShoot.getBalls() + " balls, " + autoShoot.getLastReason()
-                        : "TIMEOUT (turret not at the back, or never reached target RPM?)";
+                        : "TIMEOUT (never reached target RPM?)";
                 autoShoot.update(false, true);
                 allOff();
                 if (keepSpinning) flywheel.spinUp();
