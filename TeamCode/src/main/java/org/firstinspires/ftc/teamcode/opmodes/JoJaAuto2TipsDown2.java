@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import org.firstinspires.ftc.teamcode.RoboConstants;
 
 /**
- * From AutoPath/2tips-DOWN2.pp.json (RED numbers; BLUE is flipped automatically). 2026-11-20.
+ * From AutoPath/2tips-DOWN2.pp.json (RED numbers; BLUE is flipped automatically). 2026-11-20, updated 2026-12-10.
  * Same as 2tips-DOWN, plus a 2nd flower (match loader stop right after Shoot3) and Shoot4.
  *
  * Made faster to fit in 30 s (the step timer on the Driver Hub shows where the time goes):
@@ -33,7 +33,7 @@ public class JoJaAuto2TipsDown2 extends JoJaPedroAuto {
         path("Garden", Then.NOTHING, constant(90),
                 pt(10.14, 18.40));
         path("Garden intake", Then.INTAKE_AFTER, constant(90),
-                pt(9.21, 9.15));
+                pt(9.21, 8.80));
         path("Garden end", Then.NOTHING, constant(90),
                 pt(17.81, 16.59));
         path("Shoot2", Then.SHOOT, constant(90),
@@ -43,7 +43,7 @@ public class JoJaAuto2TipsDown2 extends JoJaPedroAuto {
         path("Flower1", Then.APPROACH_LOADER, linear(90, 0),
                 pt(34.58, 46.44), pt(23.84, 47.07));
         path("Matchloader-Down", Then.LOADER_DOWN, constant(0),
-                pt(17.05, 46.92));
+                pt(16.05, 46.92));
         path("Matchloader-up", Then.LOADER_UP, constant(0),
                 pt(22.45, 47.15));
         // 2026-11-20 18:15 visualizer: Shoot3 now ends right next to flower 2 (Flower2 path removed).
@@ -53,7 +53,7 @@ public class JoJaAuto2TipsDown2 extends JoJaPedroAuto {
 
         // Flower 2 (top). No path before it to lower the match loader on, so this one waits for the servo (0.6 s)
         path("Matchloader-Down2", Then.LOADER_DOWN, constant(270),
-                pt(44.71, 109.05), pt(49.43, 126.35));
+                pt(44.71, 109.05), pt(49.43, 127.35));
         path("Matchloader-Up 2", Then.LOADER_UP, constant(270),
                 pt(40.79, 122.90));
         path("Shoot4", Then.SHOOT, constant(270),

@@ -31,8 +31,8 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
 /**
  * JoJa Tele-A: driver TeleOp. MANUAL shooting (2026-11-18, like before auto shoot): RT spins the flywheel, R1 opens /
  * closes the stopper, and the indexer + intake feed once the stopper has FINISHED opening (STOPPER_OPEN_TIME_S).
- * TURRET (2026-12-09): at Play the turret angle is 0. Before Y: hold D-pad left / right to straighten it by hand.
- * Y = set (0,0) AND turret angle = 0 here, then the turret always aims at target 1 or 2 (picked by the robot's x).
+ * TURRET (2026-12-10): it starts at 270 (where the auto leaves it) and turns to 90 at Play. Before Y: hold D-pad
+ * left / right to straighten it by hand. Y = set (0,0) AND turret angle = 90 here, then it always aims at target 1 or 2.
  * A / B do nothing.
  */
 @TeleOp(name="JoJa Tele-A", group="Competition")
@@ -123,8 +123,8 @@ public class JoJaTeleOp extends OpMode {
         loopTimer = new LoopTimer();
         follower.setPose(startPose()); // again at Play: the Pinpoint may still have been calibrating at Init
         for (LynxModule hub : hubs) hub.clearBulkCache();
-        turret.zeroHere(); // the turret angle is 0 where it is at Play
-        turretManualDeg = 0;
+        turret.setAngleHere(RoboConstants.TURRET_TELE_START_DEG); // it's at 270 when Tele starts (where the auto left it)
+        turretManualDeg = RoboConstants.TURRET_TELE_HOME_DEG;     // ...and turns to 90 now
         turretNudgeTimer.reset();
         // used once: the next TeleOp (without a new auto first) must not start from this old auto position
         startedFromAuto = JoJaPedroAuto.lastPose != null;
@@ -186,8 +186,8 @@ public class JoJaTeleOp extends OpMode {
         if (driverOp.wasJustPressed(GamepadKeys.Button.Y)) {
             follower.setPose(aPose()); // x, y AND heading (RoboConstants A_...)
             aimTarget = 0; // pick the target again on the new map
-            turret.zeroHere(); // turret angle = 0 here (after any D-pad straightening)
-            turretManualDeg = 0;
+            turret.setAngleHere(RoboConstants.TURRET_TELE_HOME_DEG); // this is 90 (after any D-pad straightening)
+            turretManualDeg = RoboConstants.TURRET_TELE_HOME_DEG;
             zeroed = true;
         }
 
@@ -220,7 +220,7 @@ public class JoJaTeleOp extends OpMode {
         if (driverOp.wasJustPressed(GamepadKeys.Button.DPAD_DOWN)) rpmOffset -= TARGET_RPM_STEP;
         // Target RPM by distance to the target (RoboConstants RPM_BY_DISTANCE). The Flywheel reads
         // FLYWHEEL_TARGET_RPM, so it's written every loop; stop() puts the code value back for the autos.
-        RoboConstants.FLYWHEEL_TARGET_RPM = Math.max(0.0, Math.min(6000.0, 3250 + rpmOffset));
+        RoboConstants.FLYWHEEL_TARGET_RPM = Math.max(0.0, Math.min(6000.0, 2650 + rpmOffset));
         // Intaking closes the stopper automatically (on left-trigger press) so balls collect and hold.
         // Not while the flywheel is on: then the left trigger is how you feed balls into the shooter.
         if (intakeHeld && !intakeWasHeld && !flywheelOn) stopper.close();
@@ -292,7 +292,7 @@ public class JoJaTeleOp extends OpMode {
         tele.addData("Blocker (B)", blocker.isUp() ? "UP" : "DOWN");
         tele.addData("Stopper (R1)", !stopper.isOpen() ? "CLOSED" : stopper.isFullyOpen() ? "OPEN" : "OPENING");
         Pose pose = follower.pose();
-        if (!zeroed) tele.addLine("TURRET NOT AIMING YET: D-pad L/R = straighten it, then Y at the zero spot");
+        if (!zeroed) tele.addLine("TURRET NOT AIMING YET: D-pad L/R = straighten it to 90, then Y");
         turret.telemetry();
         tele.addData("Position from", startedFromAuto ? "end of auto (A = reset)" : "A pose (no auto ran)");
         tele.addData("Odometry/X in", "%.2f", pose.x());

@@ -73,13 +73,13 @@ public final class RoboConstants {
     // true = hold these RPMs (feedforward + P, battery compensated). false = the old fixed powers above.
     public static boolean INDEXER_VELOCITY_ENABLED = true;
     // Same speeds as the old powers: 1620 RPM x 0.9 / 0.5 / 0.35
-    public static double INDEXER_FEED_RPM      = 6000.0;   // shooting
+    public static double INDEXER_FEED_RPM      = 4500.0;   // shooting
     public static double INDEXER_INTAKE_RPM    = 4000.0;    // intaking
     public static double INDEXER_FEED_SLOW_RPM = 567.0;    // shooting while the flywheel recovers (proportional feed)
     // Control: power = kS + kV * targetRPM + kP * (targetRPM - RPM)   (at 12 V, scaled for the battery)
-    public static double INDEXER_kS = 0.1172;      // powecqqqqqqqo start turning
-    public static double INDEXER_kV = 0.0006866;  // power per RPM (1 / 1620: full power ~ full speed)
-    public static double INDEXER_kP = 0.00033;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
+    public static double INDEXER_kS = 0.0849;      // powecqqqqqqqo start turning
+    public static double INDEXER_kV = 0.0007098;  // power per RPM (1 / 1620: full power ~ full speed)
+    public static double INDEXER_kP = 0.00035;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
     public static double INDEXER_NOMINAL_VOLTAGE = 12.0;
     // 2026-11-20: balls stacked against the CLOSED stopper slow the roller, and the RPM control then pushed up to
     // full power: enough to force the stopper open (Flower intaking). So while INTAKING:
@@ -113,7 +113,7 @@ public final class RoboConstants {
     public static final DcMotorSimple.Direction FLYWHEEL_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
     public static final int FLYWHEEL_TPR = 28;            // bare motor encoder, ticks per motor rev
     public static double FLYWHEEL_GEAR_RATIO    = 1.0;    // motor revs per wheel rev. JoJa: 1:1
-    public static double FLYWHEEL_TARGET_RPM    = 3260; // wheel RPM (set by team 2026-10-24)
+    public static double FLYWHEEL_TARGET_RPM    = 2650; // wheel RPM (set by team 2026-10-24)
     // ===== JoJa Tele: target RPM by distance to the target point (2026-11-18) =====
     // Distance = robot to the target the aim picks (target 1 or 2 by robot x, see AIM_). The RPM is a straight line
     // between the 4 points below (closer than point 1 = point 1's RPM, farther than point 4 = point 4's RPM).
@@ -199,19 +199,19 @@ public final class RoboConstants {
     // If it still oscillates: lower kP. If it settles below target too slowly: raise kI a little.
     // 2026-11-02: kP 0.00015 / kI 0.0003 were too weak to hold the speed (it sagged ~500 RPM). Doubled both.
     // Shaking fast around target (+/-100 every few tenths of a second)? Lower kP. Slow drift below target? Raise kI.
-    public static double FLYWHEEL_LEFT_kP  = 0.0003372;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kI  = 0.0009824;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kD  = 0.0;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kP  = 0.0003480;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kI  = 0.0010247;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kD  = 0.0000050;  // SysId 2026-11-05
     public static double FLYWHEEL_LEFT_kV  = 0.0001806;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kS  = 0.1672;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kA  = 0.0000620;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kS  = 0.1611;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kA  = 0.0000680;  // SysId 2026-11-05
 
-    public static double FLYWHEEL_RIGHT_kP = 0.0002883;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kI = 0.0009335;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kD = 0.0;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kV = 0.0001770;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kS = 0.1511;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kA = 0.0000546;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kP = 0.0002895;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kI = 0.0035804;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kD = 0.0000100;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kV = 0.0001713;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kS = 0.1220;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kA = 0.0000563;  // SysId 2026-11-05
 
     // Smoothing for the measured acceleration, in SECONDS (2026-11-05: was a per-loop 0.3, which changed with the
     // loop speed). Encoder velocity is noisy; this filters out the noise. Bigger = smoother but reacts later.
@@ -224,8 +224,8 @@ public final class RoboConstants {
     // 2026-12-09: second (LEFT) match loader, CH servo 2. Only JoJa Match Loader Test uses it so far: Tele / autos
     // still move only the right one until its UP / MIDDLE / DOWN positions are measured.
     public static final String MATCH_LOADER_LEFT_SERVO_NAME = "leftMatchLoader";
-    public static double MATCH_LOADER_DOWN_POS = 0.264; // deployed down (JoJa Match Loader Test, 2026-11-09)
-    public static double MATCH_LOADER_UP_POS   = 0.625; // closed / up (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_DOWN_POS = 0.38; // deployed down (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_UP_POS   = 0.74; // closed / up (JoJa Match Loader Test, 2026-11-09)
     public static double MATCH_LOADER_MIDDLE_POS = 0.524; // pollen-only gap, no nectar (JoJa Match Loader Test, 2026-11-09)
     // Trim added to ALL three positions (fixes a servo horn screwed on at the wrong angle).
     // Adjust live in JoJa Tele with the D-pad, then copy the value shown on the Driver Hub here.
@@ -268,12 +268,12 @@ public final class RoboConstants {
     //   in between: keeps the target it already had (no flip-flopping); just turned on in between = the nearer one
     // (Team notes: target 1 heading 0 deg, target 2 heading 180 deg; not used by the code, atan2 sets the angle.)
     // 2026-11-20: auto heading = A or B (M1 / M2 paddles), zeroing = Y. Buttons are in JoJaTeleOp.
-    public static double AIM_TARGET1_ZONE_X = -50.0;
-    public static double AIM_TARGET2_ZONE_X = -70.0;
-    public static double AIM_TARGET1_X = -50;
-    public static double AIM_TARGET1_Y = 55.0;
-    public static double AIM_TARGET2_X = -80.0;
-    public static double AIM_TARGET2_Y = 55.0;
+    public static double AIM_TARGET1_ZONE_X = 50.0;
+    public static double AIM_TARGET2_ZONE_X = 70.0;
+    public static double AIM_TARGET1_X = 50;
+    public static double AIM_TARGET1_Y = -55.0;
+    public static double AIM_TARGET2_X = 80.0;
+    public static double AIM_TARGET2_Y = -55.0;
     // The shooter is on the back: true = the robot's BACK points at the target (front heading = theta + 180).
     // Robot aims exactly the wrong way round? flip this.
     public static boolean AIM_SHOOTER_ON_BACK = true;
@@ -294,7 +294,11 @@ public final class RoboConstants {
     // + angle = left (counterclockwise from above). Check with JoJa Turret Test.
     public static double TURRET_ENCODER_SIGN = 1.0;       // 1 or -1
     public static double TURRET_SERVO_SIGN   = 1.0;       // 1 or -1
-    // Turret 0 deg (where it is at Play / at Y) points to the robot's: 180 = back, 0 = front
+    // JoJa Tele (2026-12-10): the turret is at TURRET_TELE_START_DEG when Tele starts (where the auto leaves it), then
+    // at Play it turns to TURRET_TELE_HOME_DEG. D-pad L/R straightens it, Y = "this is HOME" again.
+    public static double TURRET_TELE_START_DEG = 90.0;
+    public static double TURRET_TELE_HOME_DEG  = 90.0;
+    // The turret at HOME (TURRET_TELE_HOME_DEG) points to the robot's: 180 = back, 0 = front
     public static double TURRET_ZERO_FACES_DEG = 180.0;
     public static double TURRET_KP        = 0.03;         // power per degree from the target. Overshoots / shakes? lower it
     public static double TURRET_MAX_POWER = 1.0;          // fastest it turns

@@ -17,8 +17,11 @@ import org.firstinspires.ftc.teamcode.RoboConstants;
  * REAL angle   = ACTUAL mod 360, so always 0 - 360.
  *
  * Aim: theta = inverse tangent of (target y - robot y) / (target x - robot x)   (atan2: right in all 4 directions)
- *      turret angle = (theta - robot heading - TURRET_ZERO_FACES_DEG) mod 360
- * The turret is driven to that angle inside 0 - 360 (one turn, so the wires never wind up more than one turn).
+ *      turret angle = (theta - robot heading - TURRET_ZERO_FACES_DEG + TURRET_TELE_HOME_DEG) mod 360
+ * Shortest way (2026-12-10): two mod values are compared,
+ *      LEFT  turn = (wanted - real) mod 360      RIGHT turn = (real - wanted) mod 360
+ * and the turret turns the SMALLER one (never more than 180). ACTUAL can go past 360 or below 0 (more than one
+ * turn), so watch the wires.
  * No error bound: it always pushes toward the target (power = TURRET_KP * error).
  */
 public class Turret {
@@ -26,7 +29,8 @@ public class Turret {
     private final DcMotorEx encoder;
     private final Telemetry tele;
     private int zeroTicks = 0;
-    private double actual = 0, target = 0, power = 0, thetaDeg = 0;
+    private double offsetDeg = 0; // the angle at zeroTicks (setAngleHere)
+    private double actual = 0, target = 0, power = 0, thetaDeg = 0, leftTurnDeg = 0, rightTurnDeg = 0;
 
     public Turret(HardwareMap hMap, Telemetry tele) {
         this.tele = tele;
@@ -36,10 +40,14 @@ public class Turret {
     }
 
     /** Where the turret is right now = 0 deg. */
-    public void zeroHere() {
+    public void zeroHere() { setAngleHere(0); }
+
+    /** Where the turret is right now = this angle (JoJa Tele: 270 at Play, 90 at Y). */
+    public void setAngleHere(double deg) {
         zeroTicks = encoder.getCurrentPosition();
-        actual = 0;
-        target = 0;
+        offsetDeg = deg;
+        actual = deg;
+        target = deg;
     }
 
     /** Turn to this ACTUAL angle and stay there (D-pad straightening before Y). */
@@ -49,16 +57,32 @@ public class Turret {
         drive();
     }
 
+    private void setShortestTargetFromReal(double desiredRealDeg){
+        double currentReal = mod360(actual);
+        double desiredReal = mod360(desiredRealDeg);
+        leftTurnDeg = mod360(desiredReal - currentReal);
+        rightTurnDeg = mod360(currentReal - desiredReal);
+
+        if (leftTurnDeg <= rightTurnDeg){
+            target = actual + leftTurnDeg;
+        } else{
+            target = actual - rightTurnDeg;
+        }
+    }
+
+
     /** Point at the target (tx, ty). Same map as the robot pose. */
     public void aimAt(Pose p, double tx, double ty) {
         read();
         thetaDeg = Math.toDegrees(Math.atan2(ty - p.y(), tx - p.x()));
-        target = mod360(thetaDeg - Math.toDegrees(p.heading()) - RoboConstants.TURRET_ZERO_FACES_DEG);
+        double desiredReal = mod360(thetaDeg - Math.toDegrees(p.heading()) - RoboConstants.TURRET_ZERO_FACES_DEG
+                + RoboConstants.TURRET_TELE_HOME_DEG); // at HOME the turret faces TURRET_ZERO_FACES_DEG
+        setShortestTargetFromReal(desiredReal);
         drive();
     }
 
     private void read() {
-        actual = RoboConstants.TURRET_ENCODER_SIGN * (encoder.getCurrentPosition() - zeroTicks)
+        actual = offsetDeg + RoboConstants.TURRET_ENCODER_SIGN * (encoder.getCurrentPosition() - zeroTicks)
                 * 360.0 / RoboConstants.TURRET_TICKS_PER_REV;
     }
 
@@ -82,6 +106,8 @@ public class Turret {
         }
         tele.addData("Turret real angle (actual mod 360)", String.format("%.1f  (actual %.1f)", mod360(actual), actual));
         tele.addData("Turret target", String.format("%.1f  (theta %.1f)", target, thetaDeg));
+        tele.addData("Turret left / right turn", String.format("%.1f / %.1f  -> %s", leftTurnDeg, rightTurnDeg,
+                leftTurnDeg <= rightTurnDeg ? "LEFT" : "RIGHT"));
         tele.addData("Turret power", String.format("%.2f", power));
     }
 
