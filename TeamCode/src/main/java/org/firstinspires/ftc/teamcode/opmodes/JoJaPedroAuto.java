@@ -149,7 +149,7 @@ public abstract class JoJaPedroAuto extends OpMode {
         follower = Constants.create(hardwareMap);
         flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);
         intake = new Intake(hardwareMap, RoboConstants.INTAKE_MOTOR_NAME, tele);
-        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele);
+        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele,flywheel);
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele);             // starts CLOSED
         matchLoader = new MatchLoader(hardwareMap, RoboConstants.MATCH_LOADER_SERVO_NAME, tele); // starts UP
         autoShoot = new AutoShoot(flywheel, stopper, tele);

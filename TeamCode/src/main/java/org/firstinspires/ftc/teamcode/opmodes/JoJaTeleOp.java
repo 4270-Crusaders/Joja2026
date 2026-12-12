@@ -87,7 +87,7 @@ public class JoJaTeleOp extends OpMode {
                 RoboConstants.DRIVE_RIGHT_FRONT_NAME,
                 RoboConstants.DRIVE_RIGHT_BACK_NAME, tele);
         intake = new Intake(hardwareMap, RoboConstants.INTAKE_MOTOR_NAME, tele);
-        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele);
+        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele , null );
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele);
         blocker = new Blocker(hardwareMap, tele); // starts DOWN
         flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);
@@ -220,7 +220,7 @@ public class JoJaTeleOp extends OpMode {
         if (driverOp.wasJustPressed(GamepadKeys.Button.DPAD_DOWN)) rpmOffset -= TARGET_RPM_STEP;
         // Target RPM by distance to the target (RoboConstants RPM_BY_DISTANCE). The Flywheel reads
         // FLYWHEEL_TARGET_RPM, so it's written every loop; stop() puts the code value back for the autos.
-        RoboConstants.FLYWHEEL_TARGET_RPM = Math.max(0.0, Math.min(6000.0, 2650 + rpmOffset));
+        RoboConstants.FLYWHEEL_TARGET_RPM = Math.max(0.0, Math.min(6000.0, 2800 + rpmOffset));
         // Intaking closes the stopper automatically (on left-trigger press) so balls collect and hold.
         // Not while the flywheel is on: then the left trigger is how you feed balls into the shooter.
         if (intakeHeld && !intakeWasHeld && !flywheelOn) stopper.close();

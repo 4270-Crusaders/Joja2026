@@ -73,7 +73,7 @@ public final class RoboConstants {
     // true = hold these RPMs (feedforward + P, battery compensated). false = the old fixed powers above.
     public static boolean INDEXER_VELOCITY_ENABLED = true;
     // Same speeds as the old powers: 1620 RPM x 0.9 / 0.5 / 0.35
-    public static double INDEXER_FEED_RPM      = 4500.0;   // shooting
+    public static double INDEXER_FEED_RPM      = 1800.0;   // shooting
     public static double INDEXER_INTAKE_RPM    = 4000.0;    // intaking
     public static double INDEXER_FEED_SLOW_RPM = 567.0;    // shooting while the flywheel recovers (proportional feed)
     // Control: power = kS + kV * targetRPM + kP * (targetRPM - RPM)   (at 12 V, scaled for the battery)
@@ -113,7 +113,7 @@ public final class RoboConstants {
     public static final DcMotorSimple.Direction FLYWHEEL_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
     public static final int FLYWHEEL_TPR = 28;            // bare motor encoder, ticks per motor rev
     public static double FLYWHEEL_GEAR_RATIO    = 1.0;    // motor revs per wheel rev. JoJa: 1:1
-    public static double FLYWHEEL_TARGET_RPM    = 2650; // wheel RPM (set by team 2026-10-24)
+    public static double FLYWHEEL_TARGET_RPM    = 2800; // wheel RPM (set by team 2026-10-24)
     // ===== JoJa Tele: target RPM by distance to the target point (2026-11-18) =====
     // Distance = robot to the target the aim picks (target 1 or 2 by robot x, see AIM_). The RPM is a straight line
     // between the 4 points below (closer than point 1 = point 1's RPM, farther than point 4 = point 4's RPM).
@@ -124,11 +124,11 @@ public final class RoboConstants {
     // Panels graph zoom (JoJa Tele graph()): the y-axis shows TARGET +/- this many RPM. Anything outside is drawn
     // flat on the edge. Bigger = see more, smaller = see small wiggles. Live-tunable in Panels.
     public static double GRAPH_RPM_WINDOW = 75.0; // 2026-11-04: was 150, zoomed in more
-    public static double FLYWHEEL_RPM_TOLERANCE = 500.0; // tuned 2026-10-24:
+    public static double FLYWHEEL_RPM_TOLERANCE = 200.0; // tuned 2026-10-24:
     // wide so the stopper opens reliably
     // 2026-10-29: zone was 300. A side that settled >300 below target never built any integral, so kI did nothing.
     public static double FLYWHEEL_I_ZONE_RPM = 1000.0; // integral only builds within this many RPM of target (held, not reset, outside)
-    public static double FLYWHEEL_I_MAX_POWER = 0.4;   // the integral can add/remove at most this much power (anti-windup)
+    public static double FLYWHEEL_I_MAX_POWER = 0.8;   // the integral can add/remove at most this much power (anti-windup)
     public static double FLYWHEEL_NOMINAL_VOLTAGE = 12.0; // flywheel power is scaled by this / battery voltage (voltage compensation)
     // Fast spin-up (boost): full power until a side is within BOOST_BAND of target, then PIDF takes over.
     // Boost only happens once per spin-up. 2026-11-02: re-entering boost (500 RPM below) made a full-power /
@@ -138,6 +138,11 @@ public final class RoboConstants {
     // Shot recovery (only while the stopper is open): full power whenever a side is more than this below target.
     // Small = fights every dip right away. If it overshoots above target while shooting, raise it a little.
     public static double FLYWHEEL_RECOVERY_BAND_RPM = 30.0;
+    // Overshoot fix (2026-12-11): the measured speed is late, so full power stayed on after the wheel was really back,
+    // and balls 2 and 3 hit a wheel ABOVE target. Now the speed gained during the last DELAY_S (worked out from the
+    // power sent and kA) is counted too, so full power ends on time. Only used for shot recovery, not for the PID.
+    // Still overshoots while shooting? raise it (0.05, 0.06). Comes back too slowly / stays low? lower it. 0 = off.
+    public static double FLYWHEEL_RECOVERY_DELAY_S = 0.04;
     // ===== Auto shoot (JoJa Tele, 2026-11-09, subsystems/AutoShoot) =====
     // Hold RT: once BOTH sides are within READY_RPM of target for READY_S, the stopper opens by itself.
     // Each ball shows up as a dip of more than HIT_RPM. The stopper closes by itself once no new dip for EMPTY_S
@@ -199,19 +204,23 @@ public final class RoboConstants {
     // If it still oscillates: lower kP. If it settles below target too slowly: raise kI a little.
     // 2026-11-02: kP 0.00015 / kI 0.0003 were too weak to hold the speed (it sagged ~500 RPM). Doubled both.
     // Shaking fast around target (+/-100 every few tenths of a second)? Lower kP. Slow drift below target? Raise kI.
-    public static double FLYWHEEL_LEFT_kP  = 0.0003480;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kI  = 0.0010247;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kD  = 0.0000050;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kV  = 0.0001806;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kS  = 0.1611;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kA  = 0.0000680;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kP  = 0.0003626;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kI  = 0.0017002;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kD  = 0.0000125;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kV  = 0.0001718;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kS  = 0.1685;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kA  = 0.0000620;  // SysId 2026-11-05
+    // 2026-12-11: squared term of the feedforward (power per RPM^2): ff = kS + kV*rpm + kQ*rpm^2. From JoJa Flywheel
+    // SysId (quadratic fit). 0 = the old straight line. Copy kS, kV AND kQ together: they belong to the same fit.
+    public static double FLYWHEEL_LEFT_kQ  = 0;
 
-    public static double FLYWHEEL_RIGHT_kP = 0.0002895;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kI = 0.0035804;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kD = 0.0000100;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kV = 0.0001713;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kS = 0.1220;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kA = 0.0000563;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kP = 0.0002779;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kI = 0.0020726;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kD = 0.0001000;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kV = 0.0001782;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kS = 0.1150;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kA = 0.0000547;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kQ = 0.0000000;
 
     // Smoothing for the measured acceleration, in SECONDS (2026-11-05: was a per-loop 0.3, which changed with the
     // loop speed). Encoder velocity is noisy; this filters out the noise. Bigger = smoother but reacts later.
@@ -270,10 +279,10 @@ public final class RoboConstants {
     // 2026-11-20: auto heading = A or B (M1 / M2 paddles), zeroing = Y. Buttons are in JoJaTeleOp.
     public static double AIM_TARGET1_ZONE_X = 50.0;
     public static double AIM_TARGET2_ZONE_X = 70.0;
-    public static double AIM_TARGET1_X = 50;
-    public static double AIM_TARGET1_Y = -55.0;
-    public static double AIM_TARGET2_X = 80.0;
-    public static double AIM_TARGET2_Y = -55.0;
+    public static double AIM_TARGET1_X = 47.5;
+    public static double AIM_TARGET1_Y = -53.75;
+    public static double AIM_TARGET2_X = 75.0;
+    public static double AIM_TARGET2_Y = -53.75;
     // The shooter is on the back: true = the robot's BACK points at the target (front heading = theta + 180).
     // Robot aims exactly the wrong way round? flip this.
     public static boolean AIM_SHOOTER_ON_BACK = true;

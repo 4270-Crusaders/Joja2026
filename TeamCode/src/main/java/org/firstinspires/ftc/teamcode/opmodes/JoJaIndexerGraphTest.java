@@ -45,7 +45,7 @@ public class JoJaIndexerGraphTest extends OpMode {
         tele = PanelsTelemetry.INSTANCE.getFtcTelemetry();
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
-        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele);
+        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele , null );
         driverOp = new GamepadEx(gamepad1);
         tele.addLine("JoJa Indexer Graph Test. A = on/off, X = feed/intake speed, D-pad = target. Press Play.");
         panels.update(telemetry);

@@ -48,7 +48,7 @@ public class JoJaShootTest extends OpMode {
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
         flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);
-        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele);
+        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele , null );
         intake = new Intake(hardwareMap, RoboConstants.INTAKE_MOTOR_NAME, tele);
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele); // starts CLOSED
         codeFlywheelRpm = RoboConstants.FLYWHEEL_TARGET_RPM;

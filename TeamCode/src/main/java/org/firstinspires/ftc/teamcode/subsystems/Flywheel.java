@@ -19,8 +19,9 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
  *
  * Control loop (rework 2026-11-05), per side, every loop:
  *
- *   1. Feedforward (rotational motor model, does ~all the work):  ff = kS + kV * target
- *        kS = power to overcome friction, kV = power per RPM. Both from JoJa Flywheel SysId.
+ *   1. Feedforward (rotational motor model, does ~all the work):  ff = kS + kV * target + kQ * target^2
+ *        kS = power to overcome friction, kV = power per RPM, kQ = extra drag that grows with speed^2
+ *        (2026-12-11, 0 = straight line). All from JoJa Flywheel SysId.
  *   2. Feedback (only fixes what the feedforward misses):
  *        P = kP * error
  *        I = kI * integral(error)        only near target, never while shooting, frozen when the output is maxed
@@ -28,7 +29,8 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
  *        A = kA * (how fast it's slowing) push back the moment a POLLEN starts slowing the wheel
  *   3. Bang-bang overrides (full power is the fastest way back to speed):
  *        spin-up:  1.0 until within BOOST_BAND of target (once per spin-up)
- *        shooting: 1.0 whenever more than RECOVERY_BAND below target
+ *        shooting: 1.0 whenever more than RECOVERY_BAND below target, counting the speed gain the (late)
+ *                  measurement doesn't show yet (RECOVERY_DELAY_S), so it doesn't overshoot
  *   4. Battery compensation: power * (12 V / battery), clamped 0..1 (never brakes the wheel)
  *
  * Built for a 5-10 ms loop (utils/LoopTimer): speed comes from the bulk cache (no extra hub reads), the battery
@@ -57,6 +59,7 @@ public class Flywheel extends SubsystemBase {
         double ffPwr = 0.0, pPwr = 0.0, iPwr = 0.0, dPwr = 0.0, aPwr = 0.0; // each term, for telemetry
         Mode mode = Mode.OFF;
         boolean boosting = false;
+        double unseenRpm = 0.0; // speed already gained from extra power, but not in the measured rpm yet
 
         Side(DcMotorEx motor, boolean isLeft) { this.motor = motor; this.out = new CachedPower(motor); this.isLeft = isLeft; }
 
@@ -65,6 +68,7 @@ public class Flywheel extends SubsystemBase {
         double kD() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kD : RoboConstants.FLYWHEEL_RIGHT_kD; }
         double kS() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kS : RoboConstants.FLYWHEEL_RIGHT_kS; }
         double kV() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kV : RoboConstants.FLYWHEEL_RIGHT_kV; }
+        double kQ() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kQ : RoboConstants.FLYWHEEL_RIGHT_kQ; }
         double kA() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kA : RoboConstants.FLYWHEEL_RIGHT_kA; }
 
         /** Read speed (wheel RPM) from the bulk cache and update the smoothed acceleration. */
@@ -89,6 +93,7 @@ public class Flywheel extends SubsystemBase {
             pwr = 0.0;
             ffPwr = pPwr = iPwr = dPwr = aPwr = 0.0;
             mode = Mode.OFF;
+            unseenRpm = 0.0;
         }
 
         /** One control step. voltScale = 12 V / battery. */
@@ -96,18 +101,29 @@ public class Flywheel extends SubsystemBase {
             double err = target - rpm;
 
             // Feedforward + the always-on feedback terms (computed even in bang-bang, so telemetry stays live)
-            ffPwr = kS() + kV() * target;
+            ffPwr = kS() + kV() * target + kQ() * target * target;
             pPwr = kP() * err;
             dPwr = -kD() * accel;
             aPwr = kA() * Math.max(0.0, -accel);
             iPwr = kI() * integral;
+
+            // Speed gained in the last DELAY_S from the extra power (last loop's power minus what holding speed takes)
+            double delay = RoboConstants.FLYWHEEL_RECOVERY_DELAY_S;
+            if (delay > 0 && kA() > 0) {
+                double extraPwr = pwr / voltScale - ffPwr - iPwr;
+                unseenRpm += (extraPwr / kA()) * dt;
+                unseenRpm /= 1.0 + dt / delay; // fades out as the measurement catches up
+            } else {
+                unseenRpm = 0.0;
+            }
 
             // 1) Spin-up boost: full power until close to target, once per spin-up
             if (err < RoboConstants.FLYWHEEL_BOOST_BAND_RPM) boosting = false;
             if (boosting) { pwr = 1.0; mode = Mode.BOOST; return; }
 
             // 2) Shot recovery: a POLLEN slowed it. Full power until it's back within RECOVERY_BAND
-            if (shooting && err > RoboConstants.FLYWHEEL_RECOVERY_BAND_RPM) { pwr = 1.0; mode = Mode.RECOVER; return; }
+            double realErr = err - Math.max(0.0, unseenRpm);
+            if (shooting && realErr > RoboConstants.FLYWHEEL_RECOVERY_BAND_RPM) { pwr = 1.0; mode = Mode.RECOVER; return; }
 
             // 3) Feedforward + PID
             mode = Mode.PID;

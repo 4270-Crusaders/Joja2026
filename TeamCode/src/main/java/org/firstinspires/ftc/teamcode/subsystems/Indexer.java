@@ -41,8 +41,11 @@ public class Indexer extends SubsystemBase {
     private double rpm = 0.0, targetRpm = 0.0;
     private final ElapsedTime rampTimer = new ElapsedTime();
 
-    public Indexer(final HardwareMap hMap, final String motorName, Telemetry telemetry) {
+    private final Flywheel flywheel;
+
+    public Indexer(final HardwareMap hMap, final String motorName, Telemetry telemetry, Flywheel flywheel) {
         this.telemetry = telemetry;
+        this.flywheel = flywheel;
         motor = hMap.get(DcMotorEx.class, motorName);
         motor.setDirection(RoboConstants.INDEXER_DIRECTION);
         motor.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE); // keep balls from drifting into the stopper
@@ -97,14 +100,31 @@ public class Indexer extends SubsystemBase {
         }
     }
 
+    /** Maps a number from one range to another. */
+    private double map(double x, double in_min, double in_max, double out_min, double out_max) {
+        return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
+    }
+
     /** Target RPM for a state (0 = not speed controlled). */
     private double rpmFor(State s) {
         switch (s) {
-            case INTAKING:     return RoboConstants.INDEXER_INTAKE_RPM;
-            case FEEDING:      return RoboConstants.INDEXER_FEED_SLOW_RPM
-                    + (RoboConstants.INDEXER_FEED_RPM - RoboConstants.INDEXER_FEED_SLOW_RPM) * feedScale;
-            case FEEDING_SLOW: return RoboConstants.INDEXER_FEED_SLOW_RPM;
-            default:           return 0.0;
+            case INTAKING:
+                return RoboConstants.INDEXER_INTAKE_RPM;
+
+            case FEEDING:
+                if (flywheel != null) {
+                    // Clamp flywheel to 2600-2700 so indexer doesn't go crazy if flywheel spikes
+                    double clampedRpm = Math.max(2600.0, Math.min(2700.0, flywheel.getRpm()));
+                    // Map Flywheel (2600-2700) to Indexer (1500-1700)
+                    return map(clampedRpm, 2600.0, 2700.0, 1500.0, 1700.0);
+                }
+                // Fallback if flywheel isn't connected
+                return RoboConstants.INDEXER_FEED_SLOW_RPM + (RoboConstants.INDEXER_FEED_RPM - RoboConstants.INDEXER_FEED_SLOW_RPM) * feedScale;
+
+            case FEEDING_SLOW:
+                return RoboConstants.INDEXER_FEED_SLOW_RPM;
+            default:
+                return 0.0;
         }
     }
 
