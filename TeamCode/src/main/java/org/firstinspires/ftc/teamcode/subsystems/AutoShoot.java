@@ -12,9 +12,11 @@ import org.firstinspires.ftc.teamcode.RoboConstants;
  *
  *   IDLE      flywheel off. Pressing RT starts WAITING.
  *   WAITING   both sides within AUTO_SHOOT_READY_RPM of target for AUTO_SHOOT_READY_S -> open stopper, SHOOTING
+ *             (2026-12-12: or after AUTO_SHOOT_WAIT_MAX_S, even if it never got there)
  *   SHOOTING  every ball that hits the wheel shows up as an RPM dip (> AUTO_SHOOT_HIT_RPM below target).
  *             "Done" (no ball sensor needed) =
- *               - at least one ball went through and no new dip for AUTO_SHOOT_EMPTY_S, or
+ *               - at least one ball went through and no new dip for AUTO_SHOOT_EMPTY_S (only AUTO_SHOOT_LAST_BALL_S
+ *                 once AUTO_SHOOT_FULL_BALLS were counted; never before AUTO_SHOOT_MIN_OPEN_S), or
  *               - no ball at all within AUTO_SHOOT_NO_BALL_S (nothing loaded), or
  *               - AUTO_SHOOT_MAX_S safety limit
  *             -> close stopper, DONE
@@ -29,10 +31,11 @@ public class AutoShoot {
     private final Stopper stopper;
     private final Telemetry telemetry;
     private Phase phase = Phase.IDLE;
-    private final ElapsedTime readyTimer = new ElapsedTime();
+    private final ElapsedTime waitTimer = new ElapsedTime(); // since WAITING started
     private final ElapsedTime shootTimer = new ElapsedTime();
     private final ElapsedTime sinceHit = new ElapsedTime();
-    private boolean wasReady = false, inDip = false;
+    private boolean inDip = false;
+    private boolean openedEarly = false; // opened by the WAIT_MAX time limit, not because it was at speed
     private int balls = 0;
     private String lastReason = "";
 
@@ -49,6 +52,8 @@ public class AutoShoot {
 
     public Phase getPhase() { return phase; }
     public int getBalls() { return balls; }
+    /** true = this volley's stopper opened by the time limit (AUTO_SHOOT_WAIT_MAX_S), before the flywheel was at speed. */
+    public boolean openedEarly() { return openedEarly; }
     public String getLastReason() { return lastReason; }
 
     /** The driver used R1: stop doing anything automatic until RT is released. */
@@ -83,22 +88,23 @@ public class AutoShoot {
         switch (phase) {
             case IDLE:
                 phase = Phase.WAITING;
-                wasReady = false;
+                waitTimer.reset();
                 break;
 
             case WAITING: {
-                boolean ready = Math.abs(target - flywheel.getLeftRpm()) <= RoboConstants.AUTO_SHOOT_READY_RPM
-                        && Math.abs(target - flywheel.getRightRpm()) <= RoboConstants.AUTO_SHOOT_READY_RPM;
-                if (ready && !wasReady) readyTimer.reset();
-                wasReady = ready;
-                if (ready && readyTimer.seconds() >= RoboConstants.AUTO_SHOOT_READY_S) {
+                // Counted by the Flywheel all the time, so a wheel that got to speed while driving opens right away
+                boolean atSpeed = flywheel.getReadySeconds() > 0
+                        && flywheel.getReadySeconds() >= RoboConstants.AUTO_SHOOT_READY_S;
+                if (atSpeed || waitTimer.seconds() >= RoboConstants.AUTO_SHOOT_WAIT_MAX_S) {
                     stopper.open();
                     phase = Phase.SHOOTING;
                     shootTimer.reset();
                     sinceHit.reset();
                     balls = 0;
                     inDip = false;
-                    RobotLog.i("[AutoShoot] at speed (L %.0f R %.0f): stopper OPEN", flywheel.getLeftRpm(), flywheel.getRightRpm());
+                    openedEarly = !atSpeed;
+                    RobotLog.i("[AutoShoot] %s (L %.0f R %.0f, target %.0f): stopper OPEN",
+                            atSpeed ? "at speed" : "NOT at speed, waited too long", flywheel.getLeftRpm(), flywheel.getRightRpm(), target);
                 }
                 break;
             }
@@ -112,7 +118,11 @@ public class AutoShoot {
                 if (dip) inDip = true;
 
                 String reason = null;
-                if (balls > 0 && !inDip && sinceHit.seconds() >= (emptySeconds >= 0 ? emptySeconds : RoboConstants.AUTO_SHOOT_EMPTY_S)) reason = "empty (no more balls)";
+                double empty = emptySeconds >= 0 ? emptySeconds : RoboConstants.AUTO_SHOOT_EMPTY_S;
+                boolean allOut = RoboConstants.AUTO_SHOOT_FULL_BALLS > 0 && balls >= RoboConstants.AUTO_SHOOT_FULL_BALLS;
+                if (balls > 0 && !inDip && shootTimer.seconds() >= RoboConstants.AUTO_SHOOT_MIN_OPEN_S
+                        && sinceHit.seconds() >= (allOut ? RoboConstants.AUTO_SHOOT_LAST_BALL_S : empty))
+                    reason = allOut ? "all " + balls + " balls out" : "empty (no more balls)";
                 else if (balls == 0 && shootTimer.seconds() >= RoboConstants.AUTO_SHOOT_NO_BALL_S) reason = "no balls loaded";
                 else if (shootTimer.seconds() >= RoboConstants.AUTO_SHOOT_MAX_S) reason = "time limit";
                 if (reason != null) {

@@ -6,14 +6,15 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import org.firstinspires.ftc.teamcode.RoboConstants;
 
 /**
- * From AutoPath/2tips-DOWN2.pp.json (RED numbers; BLUE is flipped automatically). 2026-11-20, updated 2026-12-10.
- * Same as 2tips-DOWN, plus a 2nd flower (match loader stop right after Shoot3) and Shoot4.
+ * From AutoPath/2tips-DOWN2.pp.json (RED numbers; BLUE is flipped automatically). 2026-11-20, updated 2026-12-12.
+ * Same as 2tips-DOWN until Shoot3, then a 2nd flower and Shoot4, and a different Park curve.
  *
  * Made faster to fit in 30 s (the step timer on the Driver Hub shows where the time goes):
  *   1) intake stops are AUTO2_INTAKE_WAIT_S (2 s) instead of 3 s
  *   3) the match loader goes DOWN while driving Flower1, so Matchloader-Down doesn't stop to wait for it
  *   5) auto shoot "empty" wait is AUTO2_SHOOT_EMPTY_S (0.4 s), and the flywheel keeps spinning from Shoot3 to Shoot4
  */
+
 @Autonomous(name="JoJa 2tips-DOWN2", group="Pedro")
 public class JoJaAuto2TipsDown2 extends JoJaPedroAuto {
     @Override
@@ -27,39 +28,39 @@ public class JoJaAuto2TipsDown2 extends JoJaPedroAuto {
         shootEmptyS = RoboConstants.AUTO2_SHOOT_EMPTY_S;
 
         path("Shoot1", Then.SHOOT, constant(90),
-                pt(57.87, 16.07));
+                pt(57.67, 10.68));
 
         // Garden (bottom-left): no match loader. Drive in, intake + indexer, drive out
         path("Garden", Then.NOTHING, constant(90),
                 pt(10.14, 18.40));
         path("Garden intake", Then.INTAKE_AFTER, constant(90),
-                pt(9.21, 8.80));
+                pt(9.21, 9.80));
         path("Garden end", Then.NOTHING, constant(90),
                 pt(17.81, 16.59));
-        path("Shoot2", Then.SHOOT, constant(90),
-                pt(57.17, 16.32));
+        path("Shoot2", Then.SHOOT, linear(90, 50),
+                pt(31.07, 17.57));
 
         // Flower 1 (left): match loader goes down near the end of Flower1
-        path("Flower1", Then.APPROACH_LOADER, linear(90, 0),
+        path("Flower1", Then.APPROACH_LOADER, linear(50, 0),
                 pt(34.58, 46.44), pt(23.84, 47.07));
         path("Matchloader-Down", Then.LOADER_DOWN, constant(0),
                 pt(16.05, 46.92));
         path("Matchloader-up", Then.LOADER_UP, constant(0),
                 pt(22.45, 47.15));
-        // 2026-11-20 18:15 visualizer: Shoot3 now ends right next to flower 2 (Flower2 path removed).
+        // Shoot3 ends right in front of flower 2
         // Flywheel stays on after this shot: Shoot4 is soon, so it needs no spin-up
-        path("Shoot3", Then.SHOOT_KEEP_SPINNING, linear(0, 294),
-                pt(34.48, 46.20), pt(15.26, 118.90), pt(56.55, 98.90), pt(40.91, 123.57));
+        path("Shoot3", Then.SHOOT_KEEP_SPINNING, linear(0, 287),
+                pt(34.48, 46.20), pt(15.26, 118.90), pt(56.55, 98.90), pt(49.68, 121.90));
 
         // Flower 2 (top). No path before it to lower the match loader on, so this one waits for the servo (0.6 s)
         path("Matchloader-Down2", Then.LOADER_DOWN, constant(270),
-                pt(44.71, 109.05), pt(49.43, 127.35));
+                pt(49.43, 127.35));
         path("Matchloader-Up 2", Then.LOADER_UP, constant(270),
-                pt(40.79, 122.90));
-        path("Shoot4", Then.SHOOT, constant(270),
-                pt(58.75, 116.43), pt(58.96, 124.96));
+                pt(49.43, 122.35));
+        path("Shoot4", Then.SHOOT, linear(270, 292),
+                pt(43.71, 124.04));
 
-        path("Park", Then.PARK, tangent(),
-                pt(61.14, 108.68), pt(30.10, 91.24), pt(11.63, 94.02));
+        path("Park", Then.PARK, linear(270, 0),
+                pt(46.94, 109.93), pt(12.26, 120.12));
     }
 }

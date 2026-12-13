@@ -220,7 +220,7 @@ public class JoJaTeleOp extends OpMode {
         if (driverOp.wasJustPressed(GamepadKeys.Button.DPAD_DOWN)) rpmOffset -= TARGET_RPM_STEP;
         // Target RPM by distance to the target (RoboConstants RPM_BY_DISTANCE). The Flywheel reads
         // FLYWHEEL_TARGET_RPM, so it's written every loop; stop() puts the code value back for the autos.
-        RoboConstants.FLYWHEEL_TARGET_RPM = Math.max(0.0, Math.min(6000.0, 2800 + rpmOffset));
+        RoboConstants.FLYWHEEL_TARGET_RPM = Math.max(0.0, Math.min(6000.0, codeTargetRpm + rpmOffset)); // 2026-12-12: was a typed 2680; now the same FLYWHEEL_TARGET_RPM the autos use
         // Intaking closes the stopper automatically (on left-trigger press) so balls collect and hold.
         // Not while the flywheel is on: then the left trigger is how you feed balls into the shooter.
         if (intakeHeld && !intakeWasHeld && !flywheelOn) stopper.close();

@@ -3,6 +3,7 @@ repositories {
     google() // Needed for androidx
     maven { url = "https://mymaven.bylazar.com/releases" }
     maven { url = "https://repo.dairy.foundation/releases" } // Sloth: Panels needs it on SDK 12
+    maven { url = "https://jitpack.io" } // Volta (2026-12-12)
 }
 
 dependencies {
@@ -19,5 +20,6 @@ dependencies {
     implementation 'com.pedropathing:revhub:3.0.2' // Pedro Pathing 3 (2026-11-10, was ftc:2.0.4)
     implementation 'com.pedropathing:tuning:1.0.3' // Pedro AutoTune web page (192.168.43.1:10158)
     implementation "com.bylazar:fullpanels:1.0.19"
+    implementation 'com.github.davidsigreat:Volta:v0.2.0' // motor control: flywheel, indexer, intake (2026-12-12)
 }
 

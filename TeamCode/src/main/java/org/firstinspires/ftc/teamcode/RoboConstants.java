@@ -49,7 +49,7 @@ public final class RoboConstants {
     // 2026-11-04: both raised to full speed (were intake 0.6, feed 0.8). 1.0 is the motor's max.
     public static double INDEXER_INTAKE_POWER  = 0.5;   // 2026-11-04: halved (was 1.0) at team request
 
-    public static double INDEXER_FEED_POWER = 0.9;   // 2026-11-11: 90% (was 1.0) at team request
+    public static double INDEXER_FEED_POWER = 1.0;   // 2026-11-11: 90% (was 1.0) at team request
     // 2026-11-04 (3.7:1 motor): the feed gate used to STOP the indexer between balls, so it restarted from a dead
     // stop every ball. Each restart pulls a big current spike (brownout) and wastes time (slow balls per second).
     // Now, while the flywheel recovers, the indexer just slows to this power instead of stopping.
@@ -57,7 +57,7 @@ public final class RoboConstants {
     public static double INDEXER_FEED_SLOW_POWER = 0.35;
     // How fast the indexer power may RISE, in power per second (5 = 0 to full in 0.2 s). Cuts the start-up current
     // spike that browns out the hub. Slowing down / stopping is always instant. Still browning out? Lower it.
-    public static double INDEXER_RAMP_PER_SEC = 20.0; // 2026-11-05: 5 -> 20 (0 to full in 0.05 s) for max feed speed. Brownouts? Back to 5.
+    public static double INDEXER_RAMP_PER_SEC = 30.0; // 2026-11-05: 5 -> 20 (0 to full in 0.05 s) for max feed speed. Brownouts? Back to 5.
     public static double INDEXER_FEED_VOLTS    = 12.0;   // shooting: ~6 V to the motor, any battery level (raised from 5 V, 2026-10-24)
     public static double INDEXER_REVERSE_POWER = -1.0;
 
@@ -73,14 +73,26 @@ public final class RoboConstants {
     // true = hold these RPMs (feedforward + P, battery compensated). false = the old fixed powers above.
     public static boolean INDEXER_VELOCITY_ENABLED = true;
     // Same speeds as the old powers: 1620 RPM x 0.9 / 0.5 / 0.35
-    public static double INDEXER_FEED_RPM      = 1800.0;   // shooting
+    public static double INDEXER_FEED_RPM      = 1600.0;   // shooting (hood angle 4-1
     public static double INDEXER_INTAKE_RPM    = 4000.0;    // intaking
-    public static double INDEXER_FEED_SLOW_RPM = 567.0;    // shooting while the flywheel recovers (proportional feed)
+    public static double INDEXER_FEED_SLOW_RPM = 500.0;    // shooting while the flywheel recovers (proportional feed)
     // Control: power = kS + kV * targetRPM + kP * (targetRPM - RPM)   (at 12 V, scaled for the battery)
-    public static double INDEXER_kS = 0.0849;      // powecqqqqqqqo start turning
-    public static double INDEXER_kV = 0.0007098;  // power per RPM (1 / 1620: full power ~ full speed)
-    public static double INDEXER_kP = 0.00035;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
+    public static double INDEXER_kS = 0.1097;      // powecqqqqqqqo start turning
+    public static double INDEXER_kV = 0.0006860;  // power per RPM (1 / 1620: full power ~ full speed)
+    public static double INDEXER_kP = 0.00033;     // extra power per RPM too slow (100 RPM slow = +0.2 power)
     public static double INDEXER_NOMINAL_VOLTAGE = 12.0;
+    // ===== Indexer gains for Volta (2026-12-12): WPILib SysId units, in VOLTS (not power) =====
+    // Used when VOLTA_ENABLED is true (INDEXER_kS / kV / kP above are only for the old control).
+    // Get them from "JoJa Volta SysId (WPILib)" (D-pad down = indexer): it shows these exact names.
+    // volts = kS + kV*targetRPM + kA*(RPM/s) + kP*error + kI*integral + kD*(error change). Volta divides by the battery.
+    // Starting values = INDEXER_kS / kV / kP above x 12 V (same behavior), until the Volta SysId is run.
+    public static double INDEXER_VOLTA_kS = 1.2742931; // volts to start turning
+    public static double INDEXER_VOLTA_kV = 0.0080866; // volts per RPM
+    public static double INDEXER_VOLTA_kA = 0.0001653; // volts per RPM/s (from the SysId; the indexer loop has no planned acceleration, so unused)
+    public static double INDEXER_VOLTA_kP = 0.0000070; // volts per RPM of error
+    public static double INDEXER_VOLTA_kI = 0.0000000; // volts per RPM*s of error (0 = off, like before)
+    public static double INDEXER_VOLTA_kD = 0.0000000; // volts per RPM/s of error change (0 = off, like before)
+    public static double INDEXER_VOLTA_I_MAX_VOLTS = 2.0; // the integral adds at most this many volts
     // 2026-11-20: balls stacked against the CLOSED stopper slow the roller, and the RPM control then pushed up to
     // full power: enough to force the stopper open (Flower intaking). So while INTAKING:
     //   - power is never more than INDEXER_INTAKE_MAX_POWER
@@ -113,7 +125,7 @@ public final class RoboConstants {
     public static final DcMotorSimple.Direction FLYWHEEL_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
     public static final int FLYWHEEL_TPR = 28;            // bare motor encoder, ticks per motor rev
     public static double FLYWHEEL_GEAR_RATIO    = 1.0;    // motor revs per wheel rev. JoJa: 1:1
-    public static double FLYWHEEL_TARGET_RPM    = 2800; // wheel RPM (set by team 2026-10-24)
+    public static double FLYWHEEL_TARGET_RPM    = 2410; // wheel RPM (set by team 2026-10-24)
     // ===== JoJa Tele: target RPM by distance to the target point (2026-11-18) =====
     // Distance = robot to the target the aim picks (target 1 or 2 by robot x, see AIM_). The RPM is a straight line
     // between the 4 points below (closer than point 1 = point 1's RPM, farther than point 4 = point 4's RPM).
@@ -137,7 +149,7 @@ public final class RoboConstants {
     public static double FLYWHEEL_BOOST_BAND_RPM = 200.0;
     // Shot recovery (only while the stopper is open): full power whenever a side is more than this below target.
     // Small = fights every dip right away. If it overshoots above target while shooting, raise it a little.
-    public static double FLYWHEEL_RECOVERY_BAND_RPM = 30.0;
+    public static double FLYWHEEL_RECOVERY_BAND_RPM = 1500.0;
     // Overshoot fix (2026-12-11): the measured speed is late, so full power stayed on after the wheel was really back,
     // and balls 2 and 3 hit a wheel ABOVE target. Now the speed gained during the last DELAY_S (worked out from the
     // power sent and kA) is counted too, so full power ends on time. Only used for shot recovery, not for the PID.
@@ -149,16 +161,39 @@ public final class RoboConstants {
     // (balls gone), or no ball at all within NO_BALL_S, or after MAX_S. Once per RT press. R1 still works (cancels auto).
     public static boolean AUTO_SHOOT_ENABLED  = true;
     public static double AUTO_SHOOT_READY_RPM = 80;  // opens too late / never? raise it. First shot weak? lower it.
-    public static double AUTO_SHOOT_READY_S   = 0.15;  // must stay at speed this long (not just touch the target)
+    // 2026-12-12: 0.15 -> 0.05. The check now uses the averaged RPM (READY_AVG_S) so one noisy reading can't restart it,
+    // it also counts while driving, and the wheel gets STOPPER_OPEN_TIME_S more to settle before the first ball.
+    public static double AUTO_SHOOT_READY_S   = 0.05;  // must stay at speed this long (not just touch the target)
+    public static double AUTO_SHOOT_READY_AVG_S = 0.05; // RPM averaging for that check only (seconds)
+    // 2026-12-12: never at speed for READY_S? After waiting this long at the shoot spot, open and shoot anyway.
+    public static double AUTO_SHOOT_WAIT_MAX_S = 1.0;
     public static double AUTO_SHOOT_HIT_RPM   = 60.0;  // dip size that counts as a ball. Missed balls? lower it.
     public static double AUTO_SHOOT_EMPTY_S   = 0.6;   // closes too early mid-volley? raise it. Stays open too long? lower it.
     public static double AUTO_SHOOT_NO_BALL_S = 1.0;
+    // 2026-12-12 faster auto shooting:
+    // Stopper stays open at least this long, so a small RPM wobble can't close it before the balls arrive (was 1.0 s).
+    public static double AUTO_SHOOT_MIN_OPEN_S = 0.5;
+    // Balls the robot holds. Once that many dips (balls) were counted, close after only AUTO_SHOOT_LAST_BALL_S instead
+    // of waiting the whole "empty" time. 0 = off (always wait AUTO_SHOOT_EMPTY_S). Closes with a ball left in? raise
+    // AUTO_SHOOT_LAST_BALL_S, or 0 here.
+    public static int    AUTO_SHOOT_FULL_BALLS = 3;
+    public static double AUTO_SHOOT_LAST_BALL_S = 0.15;
     public static double AUTO_SHOOT_MAX_S     = 4.0;
     // Autonomous (JoJaPedroAuto, 2026-11-13). "Shoot" uses the auto shoot above (also when AUTO_SHOOT_ENABLED is off).
     public static double AUTO_SHOOT_STEP_MAX_S = 5.0; // never stay at a shoot spot longer than this (e.g. never reaches RPM)
+    // 2026-12-12: autos keep the flywheel spinning from the first shot to the last one, so it doesn't start from 0 RPM
+    // at every shoot. Battery too low / browning out in auto? false = off between shots like before.
+    public static boolean AUTO_FLYWHEEL_STAYS_ON = true;
+    // A wait before a shoot (e.g. the 6 s at the start of AssetsComp): start spinning this long before the wait ends.
+    public static double AUTO_PRESPIN_S = 1.0;
     public static double AUTO_COLLECT_DWELL_S  = 0.75; // "Garden": keep intaking this long after arriving
     public static double AUTO_FLOWER_EARLY_S   = 0.3;  // "Flower": match loader down + intake this long BEFORE arriving
     public static double AUTO_FLOWER_WAIT_S    = 3.0;  // "Flower" / "Matchloader-down": stay there this long, intaking (2026-11-13: 4 -> 3)
+    // 2026-12-12: intake stops (Garden intake, match loader, Flower) end as soon as the indexer is FULL (balls stacked
+    // against the closed stopper, see INDEXER_JAM_...), never before AUTO_INTAKE_MIN_S. The wait time is only the longest.
+    // Leaves balls behind? raise AUTO_INTAKE_MIN_S, or false = always wait the full time like before.
+    public static boolean AUTO_INTAKE_STOP_WHEN_FULL = true;
+    public static double  AUTO_INTAKE_MIN_S = 0.3;
     public static double AUTO_LOADER_MOVE_S    = 0.6;  // "Matchloader-down": wait for the servo to get ALL the way down before driving (2026-11-14: 0.3 -> 0.6)
     // ===== Path end (all autos, 2026-11-20): stop the oscillating at the end of a path =====
     // A path is done once the robot is within AUTO_END_TOL_IN and AUTO_END_TOL_DEG of its end point. Then the
@@ -168,11 +203,14 @@ public final class RoboConstants {
     //   Still wobbles? raise the tolerances. Stops too far from the spot? lower them.
     public static double AUTO_END_TOL_IN  = 1.5;   // inches from the end point
     public static double AUTO_END_TOL_DEG = 4.0;   // degrees from the end heading
+    // 2026-12-12: top speed (in/s) on tight U-turn curves (slowNextPath). At full speed the robot slides ~4 in off them.
+    // Still cuts the curve? lower it. Too slow? raise it. Full speed is ~77.
+    public static double AUTO_TIGHT_CURVE_SPEED = 20.0;
     public static double AUTO_ALIGN_MAX_S = 3.0;   // longest it tries to line up before going on
     // 2tips-DOWN2 only (2026-11-20, to fit in 30 s). The other autos keep the values above.
     //   Balls not all in at a stop? raise AUTO2_INTAKE_WAIT_S. Last ball of a volley left in? raise AUTO2_SHOOT_EMPTY_S.
     public static double AUTO2_INTAKE_WAIT_S  = 2.0;  // Garden intake / match loader stops (others: AUTO_FLOWER_WAIT_S 3 s)
-    public static double AUTO2_SHOOT_EMPTY_S  = 0.4;  // auto shoot "empty" time (others: AUTO_SHOOT_EMPTY_S 0.6 s)
+    public static double AUTO2_SHOOT_EMPTY_S  = 0.6;  // auto shoot "empty" time (others: AUTO_SHOOT_EMPTY_S 0.6 s)
     public static double AUTO_LOADER_UP_SLOW_S = 1.5;  // LOADER_UP_SLOW: match loader goes UP slowly over this long while driving (no auto uses it since Punahou was deleted 2026-11-20)
     // MASTER SWITCH (2026-11-05): false = NO feed gate. Indexer + intake feed at full speed the whole time the stopper
     // is open, no waiting for spin-up, no slowing during dips (like before the gate existed). Fastest balls/sec.
@@ -204,28 +242,50 @@ public final class RoboConstants {
     // If it still oscillates: lower kP. If it settles below target too slowly: raise kI a little.
     // 2026-11-02: kP 0.00015 / kI 0.0003 were too weak to hold the speed (it sagged ~500 RPM). Doubled both.
     // Shaking fast around target (+/-100 every few tenths of a second)? Lower kP. Slow drift below target? Raise kI.
-    public static double FLYWHEEL_LEFT_kP  = 0.0003626;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kI  = 0.0017002;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kD  = 0.0000125;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kV  = 0.0001718;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kS  = 0.1685;  // SysId 2026-11-05
-    public static double FLYWHEEL_LEFT_kA  = 0.0000620;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kP  = 0.0011878;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kI  = 0.0009451;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kD  = 0.0000000;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kV  = 0.0001764;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kS  = 0.1710;  // SysId 2026-11-05
+    public static double FLYWHEEL_LEFT_kA  = 0.0000580;  // SysId 2026-11-05
     // 2026-12-11: squared term of the feedforward (power per RPM^2): ff = kS + kV*rpm + kQ*rpm^2. From JoJa Flywheel
     // SysId (quadratic fit). 0 = the old straight line. Copy kS, kV AND kQ together: they belong to the same fit.
     public static double FLYWHEEL_LEFT_kQ  = 0;
 
-    public static double FLYWHEEL_RIGHT_kP = 0.0002779;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kI = 0.0020726;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kP = 0.0008229;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kI = 0.0009259;  // SysId 2026-11-05
     public static double FLYWHEEL_RIGHT_kD = 0.0001000;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kV = 0.0001782;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kS = 0.1150;  // SysId 2026-11-05
-    public static double FLYWHEEL_RIGHT_kA = 0.0000547;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kV = 0.0001673;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kS = 0.1232;  // SysId 2026-11-05
+    public static double FLYWHEEL_RIGHT_kA = 0.0000514;  // SysId 2026-11-05
     public static double FLYWHEEL_RIGHT_kQ = 0.0000000;
+
+    // ===== Flywheel gains for Volta (2026-12-12): WPILib SysId units, in VOLTS (not power) =====
+    // Used when VOLTA_ENABLED is true (the FLYWHEEL_LEFT_k... / RIGHT_k... above are only for the old control).
+    // Get them from "JoJa Volta SysId (WPILib)": it shows these exact names. Model: V = kS + kV*rpm + kA*(rpm/s),
+    // feedback: kP*error + kI*integral + kD*(error change). Volta divides by the battery, so no NOMINAL_VOLTAGE here.
+    // Starting values = the old SysId gains above x 12 V (same behavior), until the Volta SysId is run.
+    public static double FLYWHEEL_LEFT_VOLTA_kS = 2.0722500; // volts to start turning
+    public static double FLYWHEEL_LEFT_VOLTA_kV = 0.0021064; // volts per RPM
+    public static double FLYWHEEL_LEFT_VOLTA_kA = 0.0007288; //volts per RPM/s
+    public static double FLYWHEEL_LEFT_VOLTA_kP = 0.0012684; // volts per RPM of error
+    public static double FLYWHEEL_LEFT_VOLTA_kI = 0.0000000; // volts per RPM*s of error
+    public static double FLYWHEEL_LEFT_VOLTA_kD = 0.0000000; // volts per RPM/s of error change
+
+    public static double FLYWHEEL_RIGHT_VOLTA_kS = 1.5394461; // volts to start turning
+    public static double FLYWHEEL_RIGHT_VOLTA_kV = 0.0019825; // volts per RPM
+    public static double FLYWHEEL_RIGHT_VOLTA_kA = 0.0006136; // volts per RPM/s
+    public static double FLYWHEEL_RIGHT_VOLTA_kP = 0.0006682; // volts per RPM of error
+    public static double FLYWHEEL_RIGHT_VOLTA_kI = 0.0; // volts per RPM*s of error
+    public static double FLYWHEEL_RIGHT_VOLTA_kD = 0.0000000; // volts per RPM/s of error change
+
+    public static double FLYWHEEL_VOLTA_I_MAX_VOLTS = 9.6; // the integral adds at most this many volts (was I_MAX_POWER 0.8 x 12)
+    // (the integral zone is FLYWHEEL_I_ZONE_RPM, and it never builds while shooting)
 
     // Smoothing for the measured acceleration, in SECONDS (2026-11-05: was a per-loop 0.3, which changed with the
     // loop speed). Encoder velocity is noisy; this filters out the noise. Bigger = smoother but reacts later.
     // kA / kD power jittery at steady speed? Raise it (0.05). Want faster reaction to hits? Lower it (0.02).
-    public static double FLYWHEEL_ACCEL_FILTER_S = 0.03;
+    public static double FLYWHEEL_ACCEL_FILTER_S = 0.03; // 2026-12-12: 0.00 -> 0.03 (0 = noisy power, slow to settle at target)
 
     // ===== Match Loader =====
     // Expansion Hub servo port 0, goBILDA positional servo7i
@@ -233,12 +293,12 @@ public final class RoboConstants {
     // 2026-12-09: second (LEFT) match loader, CH servo 2. Only JoJa Match Loader Test uses it so far: Tele / autos
     // still move only the right one until its UP / MIDDLE / DOWN positions are measured.
     public static final String MATCH_LOADER_LEFT_SERVO_NAME = "leftMatchLoader";
-    public static double MATCH_LOADER_DOWN_POS = 0.38; // deployed down (JoJa Match Loader Test, 2026-11-09)
-    public static double MATCH_LOADER_UP_POS   = 0.74; // closed / up (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_DOWN_POS = 0.44; // deployed down (JoJa Match Loader Test, 2026-11-09)
+    public static double MATCH_LOADER_UP_POS   = 0.81; // closed / up (JoJa Match Loader Test, 2026-11-09)
     public static double MATCH_LOADER_MIDDLE_POS = 0.524; // pollen-only gap, no nectar (JoJa Match Loader Test, 2026-11-09)
     // Trim added to ALL three positions (fixes a servo horn screwed on at the wrong angle).
     // Adjust live in JoJa Tele with the D-pad, then copy the value shown on the Driver Hub here.
-    public static double MATCH_LOADER_OFFSET = 0.0;
+    public static double MATCH_LOADER_OFFSET = 0.03;
 
     // ===== Odometry (goBILDA Pinpoint + 2 pods) =====
     // Control Hub I2C bus 1. Driver Hub config: "goBILDA Pinpoint Odometry Computer" named "pinpoint"
@@ -279,10 +339,10 @@ public final class RoboConstants {
     // 2026-11-20: auto heading = A or B (M1 / M2 paddles), zeroing = Y. Buttons are in JoJaTeleOp.
     public static double AIM_TARGET1_ZONE_X = 50.0;
     public static double AIM_TARGET2_ZONE_X = 70.0;
-    public static double AIM_TARGET1_X = 47.5;
-    public static double AIM_TARGET1_Y = -53.75;
-    public static double AIM_TARGET2_X = 75.0;
-    public static double AIM_TARGET2_Y = -53.75;
+    public static double AIM_TARGET1_X = 45.5;
+    public static double AIM_TARGET1_Y = -54.75;
+    public static double AIM_TARGET2_X = 73.5;
+    public static double AIM_TARGET2_Y = -54.75;
     // The shooter is on the back: true = the robot's BACK points at the target (front heading = theta + 180).
     // Robot aims exactly the wrong way round? flip this.
     public static boolean AIM_SHOOTER_ON_BACK = true;
@@ -340,6 +400,11 @@ public final class RoboConstants {
     // (The flywheel always compensates, to its own FLYWHEEL_NOMINAL_VOLTAGE: its SysId gains depend on it.)
     // Can't create volts the battery doesn't have: at power 1.0 there's nothing left to add.
     public static boolean BATTERY_COMP_ENABLED   = true;
+    // ====== Volta (2026-12-12, github.com/davidsigreat/Volta): the motor control system ======
+    // true = the flywheel, indexer and intake are run by Volta (volts in, Volta divides by the battery). All the gains
+    // and powers in this file stay the same: they're turned into volts (power x the matching NOMINAL_VOLTAGE).
+    // false = JoJa's own control code from before. Read at Init (change it, then restart the OpMode).
+    public static boolean VOLTA_ENABLED = true;
     public static double  BATTERY_NOMINAL_VOLTAGE = 12.5; // the battery level the powers were tuned at
     public static double  BATTERY_LOW_WARNING_V   = 11.8; // Driver Hub warning: swap the battery soon
 

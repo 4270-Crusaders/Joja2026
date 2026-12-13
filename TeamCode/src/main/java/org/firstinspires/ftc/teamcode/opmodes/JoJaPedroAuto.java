@@ -137,6 +137,11 @@ public abstract class JoJaPedroAuto extends OpMode {
 
     /** The next path() raises the match loader SLOWLY (AUTO_LOADER_UP_SLOW_S) while it drives (any action). */
     protected void raiseLoaderSlowlyDuringNextPath() { loaderUpSlowOnNextPath = true; }
+
+    /** The next path() drives at most this fast (in/s), so the robot stays on a tight curve. Only that one path. */
+    protected void slowNextPath(double inchesPerSecond) { nextPathMaxSpeed = inchesPerSecond; }
+    private double nextPathMaxSpeed = 0; // 0 = full speed
+
     private LoopTimer loopTimer; // 5-10 ms loop, telemetry every 50 ms
 
     @Override
@@ -149,7 +154,8 @@ public abstract class JoJaPedroAuto extends OpMode {
         follower = Constants.create(hardwareMap);
         flywheel = new Flywheel(hardwareMap, RoboConstants.FLYWHEEL_LEFT_MOTOR_NAME, RoboConstants.FLYWHEEL_RIGHT_MOTOR_NAME, tele);
         intake = new Intake(hardwareMap, RoboConstants.INTAKE_MOTOR_NAME, tele);
-        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele,flywheel);
+        // 2026-12-12: no flywheel, same as JoJa Tele, so the feed speed follows the flywheel dip the same way (500-1600 RPM)
+        indexer = new Indexer(hardwareMap, RoboConstants.INDEXER_MOTOR_NAME, tele, null);
         stopper = new Stopper(hardwareMap, RoboConstants.STOPPER_SERVO_NAME, tele);             // starts CLOSED
         matchLoader = new MatchLoader(hardwareMap, RoboConstants.MATCH_LOADER_SERVO_NAME, tele); // starts UP
         autoShoot = new AutoShoot(flywheel, stopper, tele);
@@ -177,6 +183,7 @@ public abstract class JoJaPedroAuto extends OpMode {
         follower.setPose(s);
         pathEnd = s;
         loaderUpOnNextPath = false;
+        nextPathMaxSpeed = 0;
         intakeWaitS = RoboConstants.AUTO_FLOWER_WAIT_S; // defaults (fresh from Panels); buildSteps() may change them
         shootEmptyS = -1;
         useEndTolerance = true;
@@ -274,7 +281,7 @@ public abstract class JoJaPedroAuto extends OpMode {
                   //               stay AUTO_COLLECT_DWELL_S, then the next path raises the match loader UP as it
                   //               drives away (intake stays on, stopper closed, until the next shoot)
         INTAKE,   // drive with intake + indexer on (stopper closed), no stop, no match loader
-        INTAKE_AFTER, // drive (no match loader), THEN intake + indexer for AUTO_FLOWER_WAIT_S (3 s) there, then off
+        INTAKE_AFTER, // drive with intake + indexer on (no match loader), stay up to AUTO_FLOWER_WAIT_S (ends early when full), then off
         INTAKE_STAY, // "Intake Garden": intake + indexer on WHILE driving in (no match loader), then stay there
                      //               AUTO_FLOWER_WAIT_S (3 s) still intaking, then off
         LOADER_DOWN, // "Matchloader-down": match loader DOWN BEFORE the path (waits AUTO_LOADER_MOVE_S for the
@@ -319,7 +326,8 @@ public abstract class JoJaPedroAuto extends OpMode {
                 follow(name, new Runnable() { public void run() { collectOn(); } }, null, heading, points);
                 break;
             case INTAKE_AFTER:
-                follow(name, null, null, heading, points);
+                // 2026-12-12: intake + indexer already on while driving in, so balls start coming in on the way
+                follow(name, new Runnable() { public void run() { collectOn(); } }, null, heading, points);
                 intakeForStep(intakeWaitS);
                 break;
             case INTAKE_STAY:
@@ -385,7 +393,10 @@ public abstract class JoJaPedroAuto extends OpMode {
         System.arraycopy(points, 0, all, 1, points.length);
         Path p = all.length == 2 ? Paths.line(all[0], all[1]) : Paths.curve(all);
         // tangential + shooter on the back = drive backward (back / shooter faces the way it drives)
-        final Path path = (heading == Interpolator.tangent && SHOOTER_ON_BACK) ? p.reverseTangent() : p.heading(heading);
+        Path turned = (heading == Interpolator.tangent && SHOOTER_ON_BACK) ? p.reverseTangent() : p.heading(heading);
+        final Path path = nextPathMaxSpeed > 0
+                ? turned.with(Constants.foresightConfig.maxVelocityConstraint.at(nextPathMaxSpeed)) : turned;
+        nextPathMaxSpeed = 0;
         pathEnd = points[points.length - 1];
         final int number = countPaths() + 1;
         final boolean loaderUp = loaderUpOnNextPath; // the path before was a Flower / Garden
@@ -481,7 +492,11 @@ public abstract class JoJaPedroAuto extends OpMode {
         add(String.format("intake %.1f s", seconds), new Step() {
             public void start() { collectOn(); }
             public boolean isDone() {
-                if (stepTimer.seconds() < seconds) return false;
+                // 2026-12-12: done early once the indexer is full (balls stacked against the stopper)
+                boolean full = RoboConstants.AUTO_INTAKE_STOP_WHEN_FULL && indexer.isJammed()
+                        && stepTimer.seconds() >= RoboConstants.AUTO_INTAKE_MIN_S;
+                if (!full && stepTimer.seconds() < seconds) return false;
+                if (full) pathNote = " (full)";
                 intake.setState(Intake.State.OFF);
                 indexer.setState(Indexer.State.OFF);
                 return true;
@@ -518,14 +533,17 @@ public abstract class JoJaPedroAuto extends OpMode {
             }
             public boolean isDone() {
                 autoShoot.update(true, true);
-                if (stopper.isOpen()) {
-                    // feeding into the shooter (same as JoJa Tele while shooting)
-                    indexer.setState(flywheel.hasReachedSpeed() ? Indexer.State.FEEDING : Indexer.State.OFF);
+                if (stopper.isFullyOpen()) {
+                    // feeding, same rule as JoJa Tele: only once the flywheel has reached speed. Safety for auto: if the
+                    // stopper was opened by the time limit (never at speed), feed anyway so the auto can't get stuck.
+                    indexer.setState(flywheel.hasReachedSpeed() || autoShoot.openedEarly()
+                            ? Indexer.State.FEEDING : Indexer.State.OFF);
                     intake.setState(Intake.State.SHOOTING);
                 } else {
-                    // waiting for RPM: push the balls up against the closed stopper so they're ready
-                    indexer.setState(Indexer.State.INTAKING);
-                    intake.setState(Intake.State.INTAKING);
+                    // 2026-12-12, same as JoJa Tele: feeders OFF until the stopper is all the way open. Pushing balls
+                    // against it loads the servo, and takes battery from the flywheel.
+                    indexer.setState(Indexer.State.OFF);
+                    intake.setState(Intake.State.OFF);
                 }
                 indexer.setFeedScale(flywheel.getFeedScale());
                 intake.setShootScale(flywheel.getFeedScale());
@@ -537,12 +555,19 @@ public abstract class JoJaPedroAuto extends OpMode {
                         : "TIMEOUT (never reached target RPM?)";
                 autoShoot.update(false, true);
                 allOff();
-                if (keepSpinning) flywheel.spinUp();
+                // 2026-12-12: another shoot later = stay at speed, so it doesn't start from 0 RPM there
+                if (keepSpinning || (RoboConstants.AUTO_FLYWHEEL_STAYS_ON && shootComesLater())) flywheel.spinUp();
                 return true;
             }
         });
     }
     private String lastShot = "-";
+
+    /** true = there is another shoot step after the one running now. */
+    private boolean shootComesLater() {
+        for (int i = stepIndex + 1; i < stepNames.size(); i++) if (stepNames.get(i).startsWith("shoot")) return true;
+        return false;
+    }
 
     private int countPaths() {
         int n = 0;
@@ -553,7 +578,12 @@ public abstract class JoJaPedroAuto extends OpMode {
     protected void waitFor(final double seconds) {
         add(String.format("wait %.1f s", seconds), new Step() {
             public void start() { }
-            public boolean isDone() { return stepTimer.seconds() >= seconds; }
+            public boolean isDone() {
+                // get the flywheel up to speed before the wait ends, so the next shoot doesn't wait for it
+                if (RoboConstants.AUTO_FLYWHEEL_STAYS_ON && shootComesLater()
+                        && stepTimer.seconds() >= seconds - RoboConstants.AUTO_PRESPIN_S) flywheel.spinUp();
+                return stepTimer.seconds() >= seconds;
+            }
         });
     }
 

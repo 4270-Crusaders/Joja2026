@@ -13,6 +13,14 @@ import org.firstinspires.ftc.teamcode.utils.Battery;
 import org.firstinspires.ftc.teamcode.utils.CachedPower;
 import org.firstinspires.ftc.teamcode.utils.LoopTimer;
 
+import io.github.davidsigreat.volta.VoltageMotor;
+import io.github.davidsigreat.volta.configs.NeutralMode;
+import io.github.davidsigreat.volta.configs.SlotConfig;
+import io.github.davidsigreat.volta.configs.VoltageMotorConfig;
+import io.github.davidsigreat.volta.controls.DutyCycleOut;
+import io.github.davidsigreat.volta.controls.NeutralOut;
+import io.github.davidsigreat.volta.controls.VelocityVoltage;
+
 /**
  * Two flywheel motors (one each side of the shooter, not connected). Each side runs its OWN velocity loop with its
  * OWN gains, to the same target RPM. AT_SPEED only when BOTH sides are within tolerance.
@@ -32,6 +40,10 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
  *        shooting: 1.0 whenever more than RECOVERY_BAND below target, counting the speed gain the (late)
  *                  measurement doesn't show yet (RECOVERY_DELAY_S), so it doesn't overshoot
  *   4. Battery compensation: power * (12 V / battery), clamped 0..1 (never brakes the wheel)
+ *
+ * Volta (2026-12-12, RoboConstants.VOLTA_ENABLED): each side is a Volta VoltageMotor. Steps 1-2 then run in Volta
+ * (VelocityVoltage, gains = the FLYWHEEL_..._VOLTA_k constants, in volts, from JoJa Volta SysId), the bang-bang in step 3 is a
+ * Volta DutyCycleOut(1), and Volta does step 4 (volts / battery). The feed gate and readiness below are the same.
  *
  * Built for a 5-10 ms loop (utils/LoopTimer): speed comes from the bulk cache (no extra hub reads), the battery
  * is read only every 0.1 s (utils/Battery; each read is a separate, slow hub command), motor writes are skipped when
@@ -54,6 +66,7 @@ public class Flywheel extends SubsystemBase {
         final CachedPower out;
         final boolean isLeft;
         double rpm = 0.0, prevRpm = 0.0, accel = 0.0; // accel = smoothed RPM per second (+ speeding up, - slowing)
+        double avgRpm = 0.0;                          // averaged speed, only for getReadySeconds()
         double integral = 0.0;                        // RPM * s
         double pwr = 0.0;                             // power sent to the motor
         double ffPwr = 0.0, pPwr = 0.0, iPwr = 0.0, dPwr = 0.0, aPwr = 0.0; // each term, for telemetry
@@ -61,15 +74,83 @@ public class Flywheel extends SubsystemBase {
         boolean boosting = false;
         double unseenRpm = 0.0; // speed already gained from extra power, but not in the measured rpm yet
 
+        // Volta (null = JoJa's own control). One config per side, filled from RoboConstants every loop (live tuning).
+        VoltageMotor volta;
+        final VoltageMotorConfig voltaConfig = new VoltageMotorConfig();
+        final VelocityVoltage hold = new VelocityVoltage(0);
+        final DutyCycleOut fullPower = new DutyCycleOut(1.0);
+        final NeutralOut neutral = new NeutralOut();
+
         Side(DcMotorEx motor, boolean isLeft) { this.motor = motor; this.out = new CachedPower(motor); this.isLeft = isLeft; }
 
-        double kP() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kP : RoboConstants.FLYWHEEL_RIGHT_kP; }
-        double kI() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kI : RoboConstants.FLYWHEEL_RIGHT_kI; }
-        double kD() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kD : RoboConstants.FLYWHEEL_RIGHT_kD; }
-        double kS() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kS : RoboConstants.FLYWHEEL_RIGHT_kS; }
-        double kV() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kV : RoboConstants.FLYWHEEL_RIGHT_kV; }
-        double kQ() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kQ : RoboConstants.FLYWHEEL_RIGHT_kQ; }
-        double kA() { return isLeft ? RoboConstants.FLYWHEEL_LEFT_kA : RoboConstants.FLYWHEEL_RIGHT_kA; }
+        void useVolta() {
+            voltaConfig.motorOutput.neutralMode = NeutralMode.COAST; // spin down freely, like before
+            voltaConfig.motorOutput.peakReverseVolts = 0.0;          // never reverse / brake the wheel
+            voltaConfig.motorOutput.powerDeadband = RoboConstants.MOTOR_WRITE_DEADBAND;
+            volta = new VoltageMotor(Battery.shared(), voltaConfig, motor);
+        }
+
+        /** RoboConstants FLYWHEEL_..._VOLTA_k (volts, WPILib SysId units) -> this side's Volta gains. */
+        private void loadVoltaGains(double target, boolean shooting, double dt) {
+            SlotConfig g = voltaConfig.slot0;
+            g.kS = isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kS : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kS;
+            g.kV = isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kV : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kV;
+            g.kA = isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kA : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kA; // given the slowing rate below
+            g.kP = isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kP : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kP;
+            g.kI = isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kI : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kI;
+            g.kD = isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kD : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kD;
+            voltaConfig.feedback.velocityPerTickPerSecond = 60.0 / (RoboConstants.FLYWHEEL_TPR * RoboConstants.FLYWHEEL_GEAR_RATIO);
+            // Integral: only within I_ZONE, never while shooting (zone 0 = frozen), at most I_MAX_POWER
+            voltaConfig.closedLoop.integralZone = shooting ? 0.0 : RoboConstants.FLYWHEEL_I_ZONE_RPM;
+            voltaConfig.closedLoop.maxIntegralVolts = RoboConstants.FLYWHEEL_VOLTA_I_MAX_VOLTS;
+            // kD smoothing with the same time constant as the accel filter
+            voltaConfig.closedLoop.derivativeFilter = dt / (Math.max(1e-3, RoboConstants.FLYWHEEL_ACCEL_FILTER_S) + dt);
+        }
+
+        /** Volta's version of run(): same decisions, Volta drives the motor. */
+        void runVolta(double target, boolean shooting, double dt, double voltScale) {
+            run(target, shooting, dt, voltScale); // the decisions (boost / recover / PID) + telemetry terms, no motor write
+            loadVoltaGains(target, shooting, dt);
+            if (mode == Mode.PID) {
+                volta.set(hold.withVelocity(target).withAcceleration(Math.max(0.0, -accel)));
+            } else {
+                volta.set(fullPower); // BOOST / RECOVER
+            }
+            volta.update();
+            pwr = volta.getPower();
+            if (mode == Mode.PID) { // the terms Volta really used, as power at FLYWHEEL_NOMINAL_VOLTAGE (for the graphs)
+                double n = RoboConstants.FLYWHEEL_NOMINAL_VOLTAGE;
+                aPwr = kA() * Math.max(0.0, -accel);
+                ffPwr = volta.getController().getFeedforwardVolts() / n - aPwr;
+                pPwr = volta.getController().getProportionalVolts() / n;
+                iPwr = volta.getController().getIntegralVolts() / n;
+                dPwr = volta.getController().getDerivativeVolts() / n;
+            }
+        }
+
+        void offVolta() {
+            off();
+            volta.set(neutral);
+            volta.update();
+        }
+
+        // Gains in power units (1.0 = FLYWHEEL_NOMINAL_VOLTAGE). With Volta they come from the FLYWHEEL_..._VOLTA_k
+        // constants (volts / nominal), so the boost / recovery decisions and the graphs use the same numbers Volta does.
+        private double v(double volts) { return volts / RoboConstants.FLYWHEEL_NOMINAL_VOLTAGE; }
+        double kP() { return volta != null ? v(isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kP : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kP)
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kP : RoboConstants.FLYWHEEL_RIGHT_kP; }
+        double kI() { return volta != null ? v(isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kI : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kI)
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kI : RoboConstants.FLYWHEEL_RIGHT_kI; }
+        double kD() { return volta != null ? v(isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kD : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kD)
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kD : RoboConstants.FLYWHEEL_RIGHT_kD; }
+        double kS() { return volta != null ? v(isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kS : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kS)
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kS : RoboConstants.FLYWHEEL_RIGHT_kS; }
+        double kV() { return volta != null ? v(isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kV : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kV)
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kV : RoboConstants.FLYWHEEL_RIGHT_kV; }
+        double kQ() { return volta != null ? 0.0 // the WPILib model is a straight line
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kQ : RoboConstants.FLYWHEEL_RIGHT_kQ; }
+        double kA() { return volta != null ? v(isLeft ? RoboConstants.FLYWHEEL_LEFT_VOLTA_kA : RoboConstants.FLYWHEEL_RIGHT_VOLTA_kA)
+                : isLeft ? RoboConstants.FLYWHEEL_LEFT_kA : RoboConstants.FLYWHEEL_RIGHT_kA; }
 
         /** Read speed (wheel RPM) from the bulk cache and update the smoothed acceleration. */
         void measure(double dt) {
@@ -80,6 +161,7 @@ public class Flywheel extends SubsystemBase {
             // Low-pass filter with a time constant in seconds: same smoothing at any loop speed
             double a = dt / (Math.max(1e-3, RoboConstants.FLYWHEEL_ACCEL_FILTER_S) + dt);
             accel += a * (raw - accel);
+            avgRpm += dt / (Math.max(0.0, RoboConstants.AUTO_SHOOT_READY_AVG_S) + dt) * (rpm - avgRpm);
         }
 
         void startSpinUp() {
@@ -100,8 +182,10 @@ public class Flywheel extends SubsystemBase {
         void run(double target, boolean shooting, double dt, double voltScale) {
             double err = target - rpm;
 
+
+
             // Feedforward + the always-on feedback terms (computed even in bang-bang, so telemetry stays live)
-            ffPwr = kS() + kV() * target + kQ() * target * target;
+            ffPwr = kS() + ( kV()*12 / Battery.volts() ) * target + kQ() * target * target;
             pPwr = kP() * err;
             dPwr = -kD() * accel;
             aPwr = kA() * Math.max(0.0, -accel);
@@ -156,9 +240,11 @@ public class Flywheel extends SubsystemBase {
     private boolean feedOverride = false; // paused too long: feed anyway until speed is back
     private boolean reachedSpeed = false; // both sides got within FEED_RESUME at least once since spin-up
     private double feedScale = 0.0;       // see getFeedScale()
+    private double readySeconds = 0.0;    // see getReadySeconds()
     private final ElapsedTime pauseTimer = new ElapsedTime();
     private double minShotL = 0.0, minShotR = 0.0;
     private boolean leftEnabled = true, rightEnabled = true, telemetryEnabled = true;
+    private final boolean useVolta; // RoboConstants.VOLTA_ENABLED at Init
 
     public Flywheel(final HardwareMap hMap, final String flywheelLeftName, final String flywheelRightName, Telemetry telemetry) {
         this.telemetry = telemetry;
@@ -175,6 +261,8 @@ public class Flywheel extends SubsystemBase {
         left = new Side(a, true);
         right = new Side(b, false);
         Battery.init(hMap); // shared battery reading (utils/Battery)
+        useVolta = RoboConstants.VOLTA_ENABLED;
+        if (useVolta) { left.useVolta(); right.useVolta(); }
         batteryVolts = Battery.volts();
         RobotLog.i("[Flywheel] Initialized.");
     }
@@ -217,6 +305,9 @@ public class Flywheel extends SubsystemBase {
      * stop / restart. Less current is taken from the battery while the flywheel recovers, so it recovers faster.
      */
     public double getFeedScale() { return feedScale; }
+
+    /** How long BOTH sides have been within AUTO_SHOOT_READY_RPM of target without a break (averaged RPM). 0 = not ready. */
+    public double getReadySeconds() { return readySeconds; }
 
     public double getRpm() { return 0.5 * (left.rpm + right.rpm); }
     public double getLeftRpm() { return left.rpm; }
@@ -286,12 +377,18 @@ public class Flywheel extends SubsystemBase {
         batteryVolts = Battery.volts(); // shared, re-read every 0.1 s
         double voltScale = RoboConstants.FLYWHEEL_NOMINAL_VOLTAGE / batteryVolts;
 
+        if (useVolta) {
+            boolean on = state != State.OFF;
+            if (on && leftEnabled) left.runVolta(target, shooting, dt, voltScale); else left.offVolta();
+            if (on && rightEnabled) right.runVolta(target, shooting, dt, voltScale); else right.offVolta();
+        }
         if (state == State.OFF) {
-            left.off();
-            right.off();
+            if (!useVolta) { left.off(); right.off(); }
         } else {
-            if (leftEnabled) left.run(target, shooting, dt, voltScale); else left.off();
-            if (rightEnabled) right.run(target, shooting, dt, voltScale); else right.off();
+            if (!useVolta) {
+                if (leftEnabled) left.run(target, shooting, dt, voltScale); else left.off();
+                if (rightEnabled) right.run(target, shooting, dt, voltScale); else right.off();
+            }
             // a disabled side (graph test only) doesn't count
             boolean bothAtSpeed = (!leftEnabled || Math.abs(target - left.rpm) <= RoboConstants.FLYWHEEL_RPM_TOLERANCE)
                     && (!rightEnabled || Math.abs(target - right.rpm) <= RoboConstants.FLYWHEEL_RPM_TOLERANCE);
@@ -300,16 +397,23 @@ public class Flywheel extends SubsystemBase {
             if (shooting && !wasShooting) { minShotL = left.rpm; minShotR = right.rpm; }
             if (shooting) { minShotL = Math.min(minShotL, left.rpm); minShotR = Math.min(minShotR, right.rpm); }
         }
+        boolean ready = state != State.OFF
+                && Math.abs(target - left.avgRpm) <= RoboConstants.AUTO_SHOOT_READY_RPM
+                && Math.abs(target - right.avgRpm) <= RoboConstants.AUTO_SHOOT_READY_RPM;
+        readySeconds = ready ? readySeconds + dt : 0.0;
         updateFeedGate(target);
         wasShooting = shooting && state != State.OFF;
 
-        left.out.set(left.pwr);
-        right.out.set(right.pwr);
+        if (!useVolta) { // Volta already wrote the motors
+            left.out.set(left.pwr);
+            right.out.set(right.pwr);
+        }
 
         if (!telemetryEnabled || !LoopTimer.telemetryNow()) return; // telemetry only every TELEMETRY_PERIOD_MS (it's slow)
         // One number per line, so Panels can graph each one
         telemetry.addLine("====== Flywheel ======");
         telemetry.addData("Flywheel/State", state);
+        telemetry.addData("Flywheel/Control", useVolta ? "Volta" : "JoJa (VOLTA_ENABLED off)");
         telemetry.addData("Flywheel/Mode L", left.mode);
         telemetry.addData("Flywheel/Mode R", right.mode);
         telemetry.addData("Flywheel/Feed", feedOverride ? "GO (pause too long, pushing through)" : feedOk ? "GO"
