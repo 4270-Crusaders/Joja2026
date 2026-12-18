@@ -125,7 +125,7 @@ public final class RoboConstants {
     public static final DcMotorSimple.Direction FLYWHEEL_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
     public static final int FLYWHEEL_TPR = 28;            // bare motor encoder, ticks per motor rev
     public static double FLYWHEEL_GEAR_RATIO    = 1.0;    // motor revs per wheel rev. JoJa: 1:1
-    public static double FLYWHEEL_TARGET_RPM    = 2410; // wheel RPM (set by team 2026-10-24)
+    public static double FLYWHEEL_TARGET_RPM    = 2650; // wheel RPM (set by team 2026-10-24)
     // ===== JoJa Tele: target RPM by distance to the target point (2026-11-18) =====
     // Distance = robot to the target the aim picks (target 1 or 2 by robot x, see AIM_). The RPM is a straight line
     // between the 4 points below (closer than point 1 = point 1's RPM, farther than point 4 = point 4's RPM).
@@ -146,7 +146,8 @@ public final class RoboConstants {
     // Boost only happens once per spin-up. 2026-11-02: re-entering boost (500 RPM below) made a full-power /
     // too-little-power cycle that swung 2300-3100 RPM, so after spin-up the PIDF alone holds the speed.
     // Overshoots past target? Raise BOOST_BAND. Still slow near the end? Lower it.
-    public static double FLYWHEEL_BOOST_BAND_RPM = 200.0;
+    // 2026-12-13: 200 -> 100 (full power for longer = reaches target sooner; simulated ~2.3 -> ~1.5 s to a steady 1 s hold)
+    public static double FLYWHEEL_BOOST_BAND_RPM = 100.0;
     // Shot recovery (only while the stopper is open): full power whenever a side is more than this below target.
     // Small = fights every dip right away. If it overshoots above target while shooting, raise it a little.
     public static double FLYWHEEL_RECOVERY_BAND_RPM = 1500.0;
@@ -163,10 +164,13 @@ public final class RoboConstants {
     public static double AUTO_SHOOT_READY_RPM = 80;  // opens too late / never? raise it. First shot weak? lower it.
     // 2026-12-12: 0.15 -> 0.05. The check now uses the averaged RPM (READY_AVG_S) so one noisy reading can't restart it,
     // it also counts while driving, and the wheel gets STOPPER_OPEN_TIME_S more to settle before the first ball.
-    public static double AUTO_SHOOT_READY_S   = 0.05;  // must stay at speed this long (not just touch the target)
+    // 2026-12-13: 0.05 -> 1.0: the autos shoot only after the wheel has HELD target RPM for a full second (only the
+    // autos use AutoShoot). The counter runs while driving too, so with the pre-spin it is usually done on arrival.
+    public static double AUTO_SHOOT_READY_S   = 1.0;   // must stay at speed this long (not just touch the target)
     public static double AUTO_SHOOT_READY_AVG_S = 0.05; // RPM averaging for that check only (seconds)
     // 2026-12-12: never at speed for READY_S? After waiting this long at the shoot spot, open and shoot anyway.
-    public static double AUTO_SHOOT_WAIT_MAX_S = 1.0;
+    // 2026-12-13: 1.0 -> 3.0, so it can't give up before the 1 s hold above has had a chance
+    public static double AUTO_SHOOT_WAIT_MAX_S = 3.0;
     public static double AUTO_SHOOT_HIT_RPM   = 60.0;  // dip size that counts as a ball. Missed balls? lower it.
     public static double AUTO_SHOOT_EMPTY_S   = 0.6;   // closes too early mid-volley? raise it. Stays open too long? lower it.
     public static double AUTO_SHOOT_NO_BALL_S = 1.0;
@@ -185,7 +189,8 @@ public final class RoboConstants {
     // at every shoot. Battery too low / browning out in auto? false = off between shots like before.
     public static boolean AUTO_FLYWHEEL_STAYS_ON = true;
     // A wait before a shoot (e.g. the 6 s at the start of AssetsComp): start spinning this long before the wait ends.
-    public static double AUTO_PRESPIN_S = 1.0;
+    // 2026-12-13: 1.0 -> 2.5, so the flywheel is at speed AND has held it 1 s (AUTO_SHOOT_READY_S) by the first shot
+    public static double AUTO_PRESPIN_S = 2.5;
     public static double AUTO_COLLECT_DWELL_S  = 0.75; // "Garden": keep intaking this long after arriving
     public static double AUTO_FLOWER_EARLY_S   = 0.3;  // "Flower": match loader down + intake this long BEFORE arriving
     public static double AUTO_FLOWER_WAIT_S    = 3.0;  // "Flower" / "Matchloader-down": stay there this long, intaking (2026-11-13: 4 -> 3)
@@ -203,9 +208,20 @@ public final class RoboConstants {
     //   Still wobbles? raise the tolerances. Stops too far from the spot? lower them.
     public static double AUTO_END_TOL_IN  = 1.5;   // inches from the end point
     public static double AUTO_END_TOL_DEG = 4.0;   // degrees from the end heading
+    // 2026-12-13: small DEADBAND on Pedro's position and heading correction (pedro/Constants), against the robot
+    // oscillating back and forth over tiny errors. An error smaller than this is ignored; a bigger one is corrected
+    // as before, minus this amount (no sudden jump). Live in Panels. 0 = off (Pedro as tuned).
+    //   Still oscillates? raise them a little. Ends up visibly off the path / end point? lower them.
+    public static double PEDRO_DEADBAND_IN  = 0.25; // inches
+    public static double PEDRO_DEADBAND_DEG = 0.75; // degrees
     // 2026-12-12: top speed (in/s) on tight U-turn curves (slowNextPath). At full speed the robot slides ~4 in off them.
     // Still cuts the curve? lower it. Too slow? raise it. Full speed is ~77.
-    public static double AUTO_TIGHT_CURVE_SPEED = 20.0;
+    // 2026-12-13: 20 -> 40 (2x faster on those curves; simulated ~2.9 in off at most, about like before)
+    public static double AUTO_TIGHT_CURVE_SPEED = 40.0;
+    // JoJaAssetsComp Flower2 (2026-12-13): long S-curve that ends at the match loader. Full speed swings ~4.4 in off
+    // the path at the end (simulated); 40 in/s = ~2.7 in for +0.6 s. 0 = no limit.
+    // 2026-12-13: 40 -> 80 (2x; above the robot's ~77 in/s top speed, so in practice no limit: ~4.6 in off at the end)
+    public static double AUTO_LONG_CURVE_SPEED = 80.0;
     public static double AUTO_ALIGN_MAX_S = 3.0;   // longest it tries to line up before going on
     // 2tips-DOWN2 only (2026-11-20, to fit in 30 s). The other autos keep the values above.
     //   Balls not all in at a stop? raise AUTO2_INTAKE_WAIT_S. Last ball of a volley left in? raise AUTO2_SHOOT_EMPTY_S.
@@ -265,17 +281,17 @@ public final class RoboConstants {
     // Get them from "JoJa Volta SysId (WPILib)": it shows these exact names. Model: V = kS + kV*rpm + kA*(rpm/s),
     // feedback: kP*error + kI*integral + kD*(error change). Volta divides by the battery, so no NOMINAL_VOLTAGE here.
     // Starting values = the old SysId gains above x 12 V (same behavior), until the Volta SysId is run.
-    public static double FLYWHEEL_LEFT_VOLTA_kS = 2.0722500; // volts to start turning
-    public static double FLYWHEEL_LEFT_VOLTA_kV = 0.0021064; // volts per RPM
-    public static double FLYWHEEL_LEFT_VOLTA_kA = 0.0007288; //volts per RPM/s
-    public static double FLYWHEEL_LEFT_VOLTA_kP = 0.0012684; // volts per RPM of error
+    public static double FLYWHEEL_LEFT_VOLTA_kS = 1.7621386; // volts to start turning
+    public static double FLYWHEEL_LEFT_VOLTA_kV = 0.0020769; // volts per RPM
+    public static double FLYWHEEL_LEFT_VOLTA_kA = 0.0009908; //volts per RPM/s
+    public static double FLYWHEEL_LEFT_VOLTA_kP = 0.0037765; // volts per RPM of error
     public static double FLYWHEEL_LEFT_VOLTA_kI = 0.0000000; // volts per RPM*s of error
     public static double FLYWHEEL_LEFT_VOLTA_kD = 0.0000000; // volts per RPM/s of error change
 
-    public static double FLYWHEEL_RIGHT_VOLTA_kS = 1.5394461; // volts to start turning
-    public static double FLYWHEEL_RIGHT_VOLTA_kV = 0.0019825; // volts per RPM
-    public static double FLYWHEEL_RIGHT_VOLTA_kA = 0.0006136; // volts per RPM/s
-    public static double FLYWHEEL_RIGHT_VOLTA_kP = 0.0006682; // volts per RPM of error
+    public static double FLYWHEEL_RIGHT_VOLTA_kS = 1.2813056; // volts to start turning
+    public static double FLYWHEEL_RIGHT_VOLTA_kV = 0.0019772; // volts per RPM
+    public static double FLYWHEEL_RIGHT_VOLTA_kA = 0.0008392; // volts per RPM/s
+    public static double FLYWHEEL_RIGHT_VOLTA_kP = 0.0021419; // volts per RPM of error
     public static double FLYWHEEL_RIGHT_VOLTA_kI = 0.0; // volts per RPM*s of error
     public static double FLYWHEEL_RIGHT_VOLTA_kD = 0.0000000; // volts per RPM/s of error change
 
@@ -355,6 +371,9 @@ public final class RoboConstants {
 
     // ====== Turret (rewritten 2026-12-09, JoJa Tele: subsystems/Turret. Also JoJa Turret Test) ======
     // REV Smart Robot Servo, CONTINUOUS mode (config type: Continuous Rotation Servo), Expansion Hub servo port 5, 1:1 to the turret
+    // 2026-12-13: false = the turret is OFF in code: its servo never gets power (JoJa Tele doesn't turn it).
+    // Change it here and rebuild to turn it back on (not in Panels).
+    public static final boolean TURRET_ENABLED = false;
     public static final String TURRET_SERVO_NAME = "turret";
     // REV Through Bore (A/B) on the turret, in CONTROL HUB encoder port 1 (2026-12-09, was 3): READ through the motor on
     // CH M1 = "leftFront" (the drive motors have no encoders of their own; the code never reads them)
@@ -372,6 +391,14 @@ public final class RoboConstants {
     public static double TURRET_KP        = 0.03;         // power per degree from the target. Overshoots / shakes? lower it
     public static double TURRET_MAX_POWER = 1.0;          // fastest it turns
     public static double TURRET_NUDGE_DEG_S = 15.0;       // JoJa Tele before Y: D-pad left / right turn speed
+    // Aim offset (2026-12-13): the turret turns this many degrees MORE than the real angle to the target, by which
+    // side of AIM_TARGET1_X (45.5) the robot's x is (all numbers are degrees, 0 = no offset, negative = the other way):
+    //   target 1:  robot x <  AIM_TARGET1_X -> 20 more RIGHT,   robot x >= AIM_TARGET1_X -> 10 more LEFT
+    //   target 2:  robot x <  AIM_TARGET1_X -> 10 more LEFT,    robot x >= AIM_TARGET1_X -> 20 more RIGHT  (target 1 flipped)
+    public static double TURRET_T1_BEFORE_RIGHT_DEG = 20.0;
+    public static double TURRET_T1_AFTER_LEFT_DEG   = 10.0;
+    public static double TURRET_T2_BEFORE_LEFT_DEG  = 10.0;
+    public static double TURRET_T2_AFTER_RIGHT_DEG  = 20.0;
     // JoJa Turret Test only
     public static double TURRET_TEST_POWER      = 0.3;    // fastest A / D-pad goes
     public static double TURRET_TEST_SLOW_POWER = 0.12;   // LB / RB speed

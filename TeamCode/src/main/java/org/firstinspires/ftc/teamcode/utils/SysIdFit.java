@@ -11,7 +11,9 @@ import java.util.List;
  *      dynamic (voltage step, big acceleration), forward and reverse. Each test is one "segment".
  *   1b. FTC addition: the hub's measured speed is LATE (it's averaged over a short window), so each speed sample
  *      is paired with the volts from measurementDelay seconds earlier. Without this, kA comes out far too small.
- *   2. Acceleration = speed change over a few samples (central difference, never across two tests).
+ *   2. Speed and acceleration from a local least squares fit (a parabola through EVERY sample within +/- the
+ *      window, Savitzky-Golay style, never across two tests). 2026-12-13: was a 2-point difference, which threw
+ *      away all the samples in between and let encoder tick noise into kA.
  *   3. Drop samples slower than the motion threshold (the motor isn't really moving there yet).
  *   4. One ordinary least squares fit of all samples together:  V = kS * sign(v) + kV * v + kA * a
  *   5. Feedback gain kP from an LQR on that model (like WPILib's "Feedback Analysis"), with the velocity
@@ -54,19 +56,26 @@ public final class SysIdFit {
 
     /** Same, pairing each speed with the volts measurementDelay seconds earlier (see 1b above). */
     public Result fit(double motionThreshold, int halfWindow, double measurementDelay) {
+        return fit(motionThreshold, halfWindow, measurementDelay, Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    /** Same, using only the tests (segments) from segFrom to segTo, e.g. one run of a repeated test. */
+    public Result fit(double motionThreshold, int halfWindow, double measurementDelay, int segFrom, int segTo) {
         Result res = new Result();
         double[][] xtx = new double[3][3];
         double[] xty = new double[3];
         double sumY = 0, sumYY = 0;
         int n = 0;
+        double[] va = new double[2];
         for (int i = halfWindow; i < rows.size() - halfWindow; i++) {
             double[] lo = rows.get(i - halfWindow), mid = rows.get(i), hi = rows.get(i + halfWindow);
+            if (mid[0] < segFrom || mid[0] > segTo) continue;
             if (lo[0] != mid[0] || hi[0] != mid[0]) continue; // window crosses into another test
-            double v = mid[3], volts = voltsAt(i, mid[1] - measurementDelay);
-            if (Double.isNaN(volts) || Math.abs(v) < motionThreshold || volts == 0) continue;
-            double dt = hi[1] - lo[1];
-            if (dt <= 0) continue;
-            double a = (hi[3] - lo[3]) / dt;
+            double volts = voltsAt(i, mid[1] - measurementDelay);
+            if (Double.isNaN(volts) || Math.abs(mid[3]) < motionThreshold || volts == 0) continue;
+            if (!localFit(i, halfWindow, va)) continue;
+            double v = va[0], a = va[1];
+            if (Math.abs(v) < motionThreshold) continue;
             if (!isFinite(v) || !isFinite(a) || !isFinite(volts)) continue;
             double[] x = {Math.signum(v), v, a};
             for (int r = 0; r < 3; r++) {
@@ -123,6 +132,32 @@ public final class SysIdFit {
         // Delay compensation (WPILib LinearQuadraticRegulator.latencyCompensate): K (A - B K)^(delay / dt)
         if (delaySeconds > 0) kP *= Math.pow(Math.max(0.0, a - b * kP), delaySeconds / loopSeconds);
         return kP;
+    }
+
+    /**
+     * Speed and acceleration at row i from a least squares parabola v(t) = c0 + c1 (t - ti) + c2 (t - ti)^2 through
+     * all rows i-half .. i+half (same test, checked by the caller). out = {c0 smoothed speed, c1 acceleration}.
+     * Uses the real sample times, so an uneven loop doesn't matter.
+     */
+    private boolean localFit(int i, int half, double[] out) {
+        double ti = rows.get(i)[1];
+        double[][] m = new double[3][3];
+        double[] y = new double[3];
+        for (int j = i - half; j <= i + half; j++) {
+            double[] r = rows.get(j);
+            double d = r[1] - ti, v = r[3];
+            if (!isFinite(v)) return false;
+            double[] x = {1.0, d, d * d};
+            for (int p = 0; p < 3; p++) {
+                for (int q = 0; q < 3; q++) m[p][q] += x[p] * x[q];
+                y[p] += x[p] * v;
+            }
+        }
+        double[] c = solve3(m, y);
+        if (c == null) return false;
+        out[0] = c[0];
+        out[1] = c[1];
+        return true;
     }
 
     /** The volts applied at time t, in the same test as row i (NaN = before that test started). */

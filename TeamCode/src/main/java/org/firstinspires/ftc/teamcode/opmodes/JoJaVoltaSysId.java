@@ -34,6 +34,11 @@ import io.github.davidsigreat.volta.controls.VoltageOut;
  *   quasistatic forward   volts ramp up slowly (RAMP_V_PER_S), so acceleration is ~0: gives kS and kV
  *   dynamic forward       a sudden STEP_V step, big acceleration: gives kA
  *   quasistatic / dynamic reverse   the same backwards (indexer only: the flywheel must never spin backwards)
+ * 2026-12-13, more data for better numbers: every test is run REPEATS times, the dynamic test is done at 3 step
+ * sizes (LOW / normal / HIGH volts), and each step is followed by a STEP-DOWN to STEP_DOWN_FRACTION of its volts, so
+ * the motor also slows down while still spinning forward (that separates kA from kS much better). Speed and
+ * acceleration come from a local fit through every sample (SysIdFit), not 2 points. Each run is also fitted on its
+ * own, and the spread between runs is shown, so you can see how repeatable the numbers are.
  * Then ONE least squares fit of all of it:  V = kS * sign(v) + kV * v + kA * a   (volts, RPM, RPM/s)
  * and the velocity kP from an LQR on that model, like WPILib's Feedback Analysis.
  *
@@ -50,13 +55,20 @@ import io.github.davidsigreat.volta.controls.VoltageOut;
 @TeleOp(name = "JoJa Volta SysId (WPILib)", group = "Test")
 public class JoJaVoltaSysId extends LinearOpMode {
     // ===== Test settings (WPILib's defaults are 1 V/s ramp, 7 V step) =====
+    public static int REPEATS = 2;                      // whole test set this many times (more data, and a spread check)
     public static double RAMP_V_PER_S = 1.0;
     public static double FLYWHEEL_RAMP_MAX_V = 10.0;   // quasistatic stops here
+    public static double FLYWHEEL_STEP_LOW_V = 4.0;    // dynamic steps: LOW, normal, HIGH (0 = skip that one)
     public static double FLYWHEEL_STEP_V = 7.0;
+    public static double FLYWHEEL_STEP_HIGH_V = 10.0;
     public static double FLYWHEEL_STEP_S = 3.0;
     public static double INDEXER_RAMP_MAX_V = 8.0;
+    public static double INDEXER_STEP_LOW_V = 3.0;
     public static double INDEXER_STEP_V = 6.0;
+    public static double INDEXER_STEP_HIGH_V = 8.0;
     public static double INDEXER_STEP_S = 2.0;
+    public static double STEP_DOWN_FRACTION = 0.4;     // after each step: drop to this x the step volts (0 = no step-down)
+    public static double STEP_DOWN_S = 2.0;
     public static double COAST_S = 3.0;                 // spin down between tests
     // ===== Fit =====
     public static double FLYWHEEL_MOTION_THRESHOLD_RPM = 100; // WPILib's "Velocity Threshold"
@@ -79,6 +91,8 @@ public class JoJaVoltaSysId extends LinearOpMode {
         final SysIdFit data = new SysIdFit();
         SysIdFit.Result fit;
         double kP;             // LQR, volts per RPM
+        final double[] spreadPct = new double[3]; // kS kV kA: biggest minus smallest run, % (NaN = 1 run)
+        int runsOk;
         double rpm;
     }
 
@@ -91,6 +105,7 @@ public class JoJaVoltaSysId extends LinearOpMode {
     private final NeutralOut neutral = new NeutralOut();
     private final ElapsedTime teleTimer = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
+    private int segment = 0;
     private double loopSum = 0;
     private int loops = 0;
 
@@ -113,6 +128,7 @@ public class JoJaVoltaSysId extends LinearOpMode {
             tele.addLine("JoJa Volta SysId (WPILib method)");
             tele.addData("Mechanism (D-pad up / down)", mech == Mechanism.FLYWHEEL ? "FLYWHEEL (both sides)" : "INDEXER");
             tele.addData("Battery", "%.2f V", Battery.volts());
+            tele.addData("Test takes about", "%.0f s", estimateSeconds(mech));
             tele.addLine(opModeIsActive() ? "A = start, B = abort" : "Press Play, then A to start.");
             panels.update(telemetry);
             sleep(20);
@@ -127,20 +143,32 @@ public class JoJaVoltaSysId extends LinearOpMode {
                 : new Side[]{side("INDEXER", RoboConstants.INDEXER_MOTOR_NAME, RoboConstants.INDEXER_DIRECTION, true,
                         60.0 / (RoboConstants.INDEXER_TPR * RoboConstants.INDEXER_GEAR_RATIO), NeutralMode.COAST)};
 
+        boolean fly = mech == Mechanism.FLYWHEEL;
+        double rampMax = fly ? FLYWHEEL_RAMP_MAX_V : INDEXER_RAMP_MAX_V;
+        double stepS = fly ? FLYWHEEL_STEP_S : INDEXER_STEP_S;
+        double[] steps = fly ? new double[]{FLYWHEEL_STEP_LOW_V, FLYWHEEL_STEP_V, FLYWHEEL_STEP_HIGH_V}
+                : new double[]{INDEXER_STEP_LOW_V, INDEXER_STEP_V, INDEXER_STEP_HIGH_V};
+        int[] dirs = fly ? new int[]{+1} : new int[]{+1, -1}; // the flywheel must never spin backwards
+        int repeats = Math.max(1, REPEATS);
+        int[] runFirstSeg = new int[repeats + 1];
         try {
-            if (mech == Mechanism.FLYWHEEL) {
-                quasistatic(sides, 1, +1, FLYWHEEL_RAMP_MAX_V, "1/2 quasistatic forward");
-                coast(sides);
-                dynamic(sides, 2, FLYWHEEL_STEP_V, FLYWHEEL_STEP_S, "2/2 dynamic forward");
-            } else {
-                quasistatic(sides, 1, +1, INDEXER_RAMP_MAX_V, "1/4 quasistatic forward");
-                coast(sides);
-                dynamic(sides, 2, INDEXER_STEP_V, INDEXER_STEP_S, "2/4 dynamic forward");
-                coast(sides);
-                quasistatic(sides, 3, -1, INDEXER_RAMP_MAX_V, "3/4 quasistatic reverse");
-                coast(sides);
-                dynamic(sides, 4, -INDEXER_STEP_V, INDEXER_STEP_S, "4/4 dynamic reverse");
+            for (int run = 0; run < repeats; run++) {
+                runFirstSeg[run] = segment + 1;
+                String rl = "run " + (run + 1) + "/" + repeats + ": ";
+                for (int dir : dirs) {
+                    String d = dir > 0 ? "forward" : "reverse";
+                    quasistatic(sides, ++segment, dir, rampMax, rl + "quasistatic " + d);
+                    coast(sides);
+                    for (double v : steps) {
+                        if (v <= 0) continue;
+                        dynamic(sides, ++segment, dir * v, stepS, String.format("%sdynamic %s %.0f V", rl, d, v));
+                        if (STEP_DOWN_FRACTION > 0) dynamic(sides, ++segment, dir * v * STEP_DOWN_FRACTION, STEP_DOWN_S,
+                                String.format("%sstep down %s %.0f -> %.1f V", rl, d, v, v * STEP_DOWN_FRACTION));
+                        coast(sides);
+                    }
+                }
             }
+            runFirstSeg[repeats] = segment + 1;
             stopAll(sides);
         } catch (Abort a) {
             stopAll(sides);
@@ -160,13 +188,27 @@ public class JoJaVoltaSysId extends LinearOpMode {
         boolean allOk = true;
         for (Side s : sides) {
             s.fit = s.data.fit(threshold, half, MEASUREMENT_DELAY_S);
+            // each run on its own: how repeatable are the numbers? (spread = biggest minus smallest, % of the full fit)
+            double[] lo = {1e18, 1e18, 1e18}, hi = {-1e18, -1e18, -1e18};
+            int good = 0;
+            for (int run = 0; run < repeats && repeats > 1; run++) {
+                SysIdFit.Result r = s.data.fit(threshold, half, MEASUREMENT_DELAY_S, runFirstSeg[run], runFirstSeg[run + 1] - 1);
+                if (!r.ok) continue;
+                good++;
+                double[] k = {r.kS, r.kV, r.kA};
+                for (int j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], k[j]); hi[j] = Math.max(hi[j], k[j]); }
+            }
+            double[] full = {s.fit.kS, s.fit.kV, s.fit.kA};
+            for (int j = 0; j < 3; j++) s.spreadPct[j] = good >= 2 && full[j] != 0 ? 100 * (hi[j] - lo[j]) / Math.abs(full[j]) : Double.NaN;
+            s.runsOk = good;
             s.kP = s.fit.ok ? SysIdFit.lqrVelocityKp(s.fit.kV, s.fit.kA, maxErr, MAX_FEEDBACK_V, loopS, MEASUREMENT_DELAY_S) : 0;
             allOk &= s.fit.ok;
             String csv = save(mech, s);
             RobotLog.i("[SysId] copy: public static double %s_VOLTA_kS = %.7f; ..._kV = %.7f; ..._kA = %.7f; ..._kP = %.7f;",
                     mech == Mechanism.FLYWHEEL ? "FLYWHEEL_" + s.name : "INDEXER", s.fit.kS, s.fit.kV, s.fit.kA, s.kP);
-            RobotLog.i("[SysId] %s %s: kS %.4f V  kV %.7f V/RPM  kA %.7f V/(RPM/s)  kP %.7f V/RPM  r2 %.4f  rmse %.3f V  n %d  %s  csv %s",
-                    mech, s.name, s.fit.kS, s.fit.kV, s.fit.kA, s.kP, s.fit.r2, s.fit.rmse, s.fit.samples, s.fit.problem, csv);
+            RobotLog.i("[SysId] %s %s: kS %.4f V  kV %.7f V/RPM  kA %.7f V/(RPM/s)  kP %.7f V/RPM  r2 %.4f  rmse %.3f V  n %d"
+                    + "  spread %.1f/%.1f/%.1f%%  %s  csv %s", mech, s.name, s.fit.kS, s.fit.kV, s.fit.kA, s.kP, s.fit.r2,
+                    s.fit.rmse, s.fit.samples, s.spreadPct[0], s.spreadPct[1], s.spreadPct[2], s.fit.problem, csv);
         }
 
         int applied = 0; // 0 nothing, 1 feedforward, 2 feedforward + kP
@@ -180,6 +222,8 @@ public class JoJaVoltaSysId extends LinearOpMode {
                 tele.addData("Fit r2 / rmse / samples", "%.4f / %.3f V / %d", f.r2, f.rmse, f.samples);
                 tele.addData("Volts: kS / kV / kA", "%.4f / %.7f / %.7f", f.kS, f.kV, f.kA);
                 tele.addData("Volts: LQR kP", "%.7f", s.kP);
+                if (repeats > 1) tele.addData("Run-to-run spread kS / kV / kA", "%.1f%% / %.1f%% / %.1f%% (%d runs ok)",
+                        s.spreadPct[0], s.spreadPct[1], s.spreadPct[2], s.runsOk);
                 // copy these straight into RoboConstants (volts)
                 String p = mech == Mechanism.FLYWHEEL ? "FLYWHEEL_" + s.name + "_VOLTA_" : "INDEXER_VOLTA_";
                 tele.addLine(String.format("%skS = %.7f;  %skV = %.7f;", p, f.kS, p, f.kV));
@@ -189,13 +233,24 @@ public class JoJaVoltaSysId extends LinearOpMode {
                     : applied == 2 ? "APPLIED kS / kV / kA + kP live. Copy the JoJa numbers into RoboConstants to keep them."
                     : applied == 1 ? "APPLIED kS / kV / kA live. X = also apply kP."
                     : "Y = apply kS / kV / kA live, X = also apply kP (until restart).");
-            tele.addLine("r2 under ~0.95? The data is noisy: raise the motion threshold or ACCEL_WINDOW_S and run again.");
+            tele.addLine("r2 under ~0.95 or a spread over ~5%? The data is noisy: raise the motion threshold or ACCEL_WINDOW_S,"
+                    + " or REPEATS, and run again.");
             panels.update(telemetry);
             sleep(50);
         }
     }
 
     // ===== Tests =====
+
+    private static double estimateSeconds(Mechanism mech) {
+        boolean fly = mech == Mechanism.FLYWHEEL;
+        double[] steps = fly ? new double[]{FLYWHEEL_STEP_LOW_V, FLYWHEEL_STEP_V, FLYWHEEL_STEP_HIGH_V}
+                : new double[]{INDEXER_STEP_LOW_V, INDEXER_STEP_V, INDEXER_STEP_HIGH_V};
+        double perDir = (fly ? FLYWHEEL_RAMP_MAX_V : INDEXER_RAMP_MAX_V) / Math.max(0.05, RAMP_V_PER_S) + COAST_S;
+        for (double v : steps) if (v > 0) perDir += (fly ? FLYWHEEL_STEP_S : INDEXER_STEP_S)
+                + (STEP_DOWN_FRACTION > 0 ? STEP_DOWN_S : 0) + COAST_S;
+        return Math.max(1, REPEATS) * (fly ? 1 : 2) * perDir;
+    }
 
     private void quasistatic(Side[] sides, int segment, int dir, double maxV, String label) {
         ElapsedTime t = new ElapsedTime();

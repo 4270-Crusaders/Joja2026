@@ -12,12 +12,12 @@ public class JoJaAutoParkUp extends JoJaPedroAuto {
     @Override
     protected Pose startPose() {
         // The visualizer start says 90 deg, but Park is drawn at 270 deg, so the robot is placed at 270.
-        return pose(9.22, 132.90, 270);
+        return pose(9.22, 120.001, 90);
     }
 
     @Override
     protected void buildSteps() {
-        path("Park", Then.PARK, constant(270),
-                pt(9.43, 119.54));
+        path("Park", Then.PARK, constant(90),
+                pt(9.43, 132.9));
     }
 }

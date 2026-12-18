@@ -30,7 +30,7 @@ public class Turret {
     private final Telemetry tele;
     private int zeroTicks = 0;
     private double offsetDeg = 0; // the angle at zeroTicks (setAngleHere)
-    private double actual = 0, target = 0, power = 0, thetaDeg = 0, leftTurnDeg = 0, rightTurnDeg = 0;
+    private double actual = 0, target = 0, power = 0, thetaDeg = 0, leftTurnDeg = 0, rightTurnDeg = 0, aimOffsetDeg = 0;
 
     public Turret(HardwareMap hMap, Telemetry tele) {
         this.tele = tele;
@@ -72,11 +72,16 @@ public class Turret {
 
 
     /** Point at the target (tx, ty). Same map as the robot pose. */
-    public void aimAt(Pose p, double tx, double ty) {
+    public void aimAt(Pose p, double tx, double ty) { aimAt(p, tx, ty, 0.0); }
+
+    /** Same, turned extraLeftDeg further (+ = more to the LEFT, - = more to the RIGHT) than the real angle. */
+    public void aimAt(Pose p, double tx, double ty, double extraLeftDeg) {
         read();
+        aimOffsetDeg = extraLeftDeg;
         thetaDeg = Math.toDegrees(Math.atan2(ty - p.y(), tx - p.x()));
         double desiredReal = mod360(thetaDeg - Math.toDegrees(p.heading()) - RoboConstants.TURRET_ZERO_FACES_DEG
-                + RoboConstants.TURRET_TELE_HOME_DEG); // at HOME the turret faces TURRET_ZERO_FACES_DEG
+                + RoboConstants.TURRET_TELE_HOME_DEG   // at HOME the turret faces TURRET_ZERO_FACES_DEG
+                + extraLeftDeg);
         setShortestTargetFromReal(desiredReal);
         drive();
     }
@@ -89,6 +94,7 @@ public class Turret {
     private void drive() {
         power = RoboConstants.TURRET_KP * (target - actual);
         power = Math.max(-RoboConstants.TURRET_MAX_POWER, Math.min(RoboConstants.TURRET_MAX_POWER, power));
+        if (!RoboConstants.TURRET_ENABLED) power = 0; // turret disabled in code (RoboConstants.TURRET_ENABLED)
         if (servo != null) servo.setPower(RoboConstants.TURRET_SERVO_SIGN * power);
     }
 
@@ -104,8 +110,10 @@ public class Turret {
             tele.addLine("TURRET: no Continuous Rotation Servo named \"turret\" in the configuration");
             return;
         }
+        if (!RoboConstants.TURRET_ENABLED) tele.addLine("TURRET DISABLED (RoboConstants.TURRET_ENABLED = false)");
         tele.addData("Turret real angle (actual mod 360)", String.format("%.1f  (actual %.1f)", mod360(actual), actual));
-        tele.addData("Turret target", String.format("%.1f  (theta %.1f)", target, thetaDeg));
+        tele.addData("Turret target", String.format("%.1f  (theta %.1f, offset %+.1f = %s)", target, thetaDeg, aimOffsetDeg,
+                aimOffsetDeg > 0 ? "more LEFT" : aimOffsetDeg < 0 ? "more RIGHT" : "none"));
         tele.addData("Turret left / right turn", String.format("%.1f / %.1f  -> %s", leftTurnDeg, rightTurnDeg,
                 leftTurnDeg <= rightTurnDeg ? "LEFT" : "RIGHT"));
         tele.addData("Turret power", String.format("%.2f", power));

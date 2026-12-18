@@ -64,13 +64,14 @@ public class Constants {
                 Controller primaryTranslationalLateral = Controller.proportional(0.4171760208425413);
                 Controller secondaryTranslationalLateral = Controller.proportional(0.1541353925527421);
 
-                c.forwardTranslational.set(Controller.piecewise(secondaryTranslationalForward).put(2.5, primaryTranslationalForward));
-                c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral));
+                // 2026-12-13: wrapped in a small deadband (RoboConstants.PEDRO_DEADBAND_IN / _DEG) against oscillating
+                c.forwardTranslational.set(deadband(Controller.piecewise(secondaryTranslationalForward).put(2.5, primaryTranslationalForward), false));
+                c.strafeTranslational.set(deadband(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral), false));
 
                 c.coast.set(Controller.proportionalFeedforward(0.012297013328956781));
                 c.brake.set(Controller.proportionalFeedforward(0.010452461329613263));
 
-                c.headingFeedback.set(Controller.proportional(5.034222130215378));
+                c.headingFeedback.set(deadband(Controller.proportional(5.034222130215378), true));
                 c.headingBrakeCoefficients.set(Vector2D.cartesian(0.07045603567446174, 0.005750233679162181));
 
                 c.linearBrakeCoefficients.set(Matrix.diag(0.13782874246199367, 0.07665736708865928));
@@ -82,6 +83,25 @@ public class Constants {
                 c.naturalStrafeDeceleration.set(63.06123297365159);
             }
     );
+
+    /**
+     * Deadband around a feedback controller (2026-12-13). Pedro calls calculate(target, error): the error is shrunk by
+     * the deadband (|e| <= band -> 0, else e - band toward 0), so tiny errors don't make the robot hunt back and forth,
+     * and there's no jump at the edge. Heading errors are radians; the band is read live from RoboConstants.
+     */
+    private static Controller deadband(Controller inner, boolean heading) {
+        return new Controller() {
+            @Override
+            public double calculate(double target, double error) {
+                double band = heading ? Math.toRadians(RoboConstants.PEDRO_DEADBAND_DEG) : RoboConstants.PEDRO_DEADBAND_IN;
+                double e = Math.abs(error) <= band ? 0.0 : error - Math.signum(error) * band;
+                return inner.calculate(target, e);
+            }
+
+            @Override
+            public void reset() { inner.reset(); }
+        };
+    }
 
     public static Mecanum drivetrain(HardwareMap h) { return new Mecanum(h, drivetrainConfig); }
 

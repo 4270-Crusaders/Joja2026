@@ -33,6 +33,7 @@ import org.firstinspires.ftc.teamcode.utils.LoopTimer;
  * closes the stopper, and the indexer + intake feed once the stopper has FINISHED opening (STOPPER_OPEN_TIME_S).
  * TURRET (2026-12-10): it starts at 270 (where the auto leaves it) and turns to 90 at Play. Before Y: hold D-pad
  * left / right to straighten it by hand. Y = set (0,0) AND turret angle = 90 here, then it always aims at target 1 or 2.
+ * Later Y presses only reset (0,0): the turret angle is set by the first Y only (2026-12-13).
  * A / B do nothing.
  */
 @TeleOp(name="JoJa Tele-A", group="Competition")
@@ -170,9 +171,15 @@ public class JoJaTeleOp extends OpMode {
             if (left != right) turretManualDeg += (left ? 1 : -1) * RoboConstants.TURRET_NUDGE_DEG_S * nudgeDt;
             turret.holdActual(turretManualDeg);
         } else {
+            // Aim offset (2026-12-13, RoboConstants.TURRET_T1_/T2_..._DEG, + = left): split at target 1's x.
+            // Target 1: x < 45.5 -> 20 more RIGHT, x >= 45.5 -> 10 more LEFT. Target 2: x < 45.5 -> 10 more LEFT, x >= 45.5 -> 20 more RIGHT.
+            boolean beforeTarget1X = follower.pose().x() < RoboConstants.AIM_TARGET1_X;
+            double extraLeft = aimTarget == 1
+                    ? (beforeTarget1X ? -RoboConstants.TURRET_T1_BEFORE_RIGHT_DEG : RoboConstants.TURRET_T1_AFTER_LEFT_DEG)
+                    : (beforeTarget1X ? RoboConstants.TURRET_T2_BEFORE_LEFT_DEG : -RoboConstants.TURRET_T2_AFTER_RIGHT_DEG);
             turret.aimAt(follower.pose(),
                     aimTarget == 1 ? RoboConstants.AIM_TARGET1_X : RoboConstants.AIM_TARGET2_X,
-                    aimTarget == 1 ? RoboConstants.AIM_TARGET1_Y : RoboConstants.AIM_TARGET2_Y);
+                    aimTarget == 1 ? RoboConstants.AIM_TARGET1_Y : RoboConstants.AIM_TARGET2_Y, extraLeft);
         }
         drivetrain.drive(fwd, strafe, turn);
 
@@ -186,9 +193,13 @@ public class JoJaTeleOp extends OpMode {
         if (driverOp.wasJustPressed(GamepadKeys.Button.Y)) {
             follower.setPose(aPose()); // x, y AND heading (RoboConstants A_...)
             aimTarget = 0; // pick the target again on the new map
-            turret.setAngleHere(RoboConstants.TURRET_TELE_HOME_DEG); // this is 90 (after any D-pad straightening)
-            turretManualDeg = RoboConstants.TURRET_TELE_HOME_DEG;
-            zeroed = true;
+            // 2026-12-13: the turret angle is set on the FIRST Y only. Pressing Y again later resets the position
+            // (above) but never re-zeros the turret, so a mid-match Y can't throw its angle off.
+            if (!zeroed) {
+                turret.setAngleHere(RoboConstants.TURRET_TELE_HOME_DEG); // this is 90 (after any D-pad straightening)
+                turretManualDeg = RoboConstants.TURRET_TELE_HOME_DEG;
+                zeroed = true;
+            }
         }
 
         // Blockers: B = up / down (2026-12-10). They start DOWN.

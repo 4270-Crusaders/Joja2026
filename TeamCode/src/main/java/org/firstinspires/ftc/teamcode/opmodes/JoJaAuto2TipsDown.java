@@ -37,7 +37,7 @@ public class JoJaAuto2TipsDown extends JoJaPedroAuto {
                 pt(9.20, 9.80));
         path("Garden end", Then.NOTHING, constant(90),
                 pt(17.81, 16.59));
-        path("Shoot2", Then.SHOOT, linear(90, 48),
+        path("Shoot2", Then.SHOOT, linear(90, 49),
                 pt(31.07, 17.57));
 
         // Flower 1 (left): match loader goes down near the end of Flower1
@@ -47,8 +47,8 @@ public class JoJaAuto2TipsDown extends JoJaPedroAuto {
                 pt(16.75, 46.92));
         path("Matchloader-up", Then.LOADER_UP, constant(0),
                 pt(22.45, 47.15));
-        path("Shoot3", Then.SHOOT, linear(0, 287),
-                pt(34.48, 46.20), pt(15.26, 118.90), pt(56.55, 98.90), pt(49.68, 121.90));
+        path("Shoot3", Then.SHOOT, linear(0, 284),
+                pt(34.48, 46.20), pt(15.26, 118.90), pt(56.55, 98.90), pt(49.26, 123.99));
 
         path("Park", Then.PARK, linear(270, 0),
                 pt(28.98, 118.92), pt(12.26, 120.12));
